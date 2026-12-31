@@ -56,7 +56,7 @@ const SHAPE = {
 const FINGERS = [[8, 6], [12, 10], [16, 14], [20, 18]], MARGIN = .25;
 
 // Signs that travel. Among correct ones the hand always moved further than this, in shoulder widths, and a held hand stays below it.
-const MOVES = new Set(['thankyou', 'please', 'hungry', 'happy', 'sad', 'sleep']), STILL = .17;
+const MOVES = new Set(['please', 'hungry', 'happy', 'sad', 'sleep']), STILL = .17;
 function travel(F, hand, w) {
   const mid = F.slice(Math.floor(F.length * .2), Math.max(Math.floor(F.length * .8), 3)); // leaves out raising and lowering the arm
   const spots = [[0, 5, 9, 13, 17], [8, 12], [4]].map(ids => mid.map(f => [X, Y].map((get, k) => ids.reduce((a, i) => a + get(f, hand + i), 0) / ids.length - get(f, POSE))));
