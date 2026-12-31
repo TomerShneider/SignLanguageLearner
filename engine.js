@@ -55,7 +55,16 @@ const SHAPE = {
 };
 const FINGERS = [[8, 6], [12, 10], [16, 14], [20, 18]], MARGIN = .25;
 
-// The clearest thing to fix, or null: 'low', 'high', 'open', 'close', 'ring' (fold ring finger and pinky).
+// Signs that travel. Among correct ones the hand always moved further than this, in shoulder widths, and a held hand stays below it.
+const MOVES = new Set(['thankyou', 'please', 'hungry', 'happy', 'sad', 'sleep']), STILL = .17;
+function travel(F, hand, w) {
+  const mid = F.slice(Math.floor(F.length * .2), Math.max(Math.floor(F.length * .8), 3)); // leaves out raising and lowering the arm
+  const spots = [[0, 5, 9, 13, 17], [8, 12], [4]].map(ids => mid.map(f => [X, Y].map((get, k) => ids.reduce((a, i) => a + get(f, hand + i), 0) / ids.length - get(f, POSE))));
+  const range = a => { const b = [...a].sort((p, q) => p - q), at = q => b[Math.round((b.length - 1) * q)]; return at(.9) - at(.1); };
+  return Math.max(...spots.map(t => Math.hypot(range(t.map(p => p[0])), range(t.map(p => p[1]))))) / w;
+}
+
+// The clearest thing to fix, or null: 'low', 'high', 'open', 'close', 'ring' (fold ring finger and pinky), 'still' (the hand has to move).
 export function advise(frames, word) {
   const [lo, hi, fingers] = SHAPE[word] || []; if (!fingers) return null;
   const count = h => frames.filter(f => raised(f, h)).length, hand = count(RH) >= count(LH) ? RH : LH, F = frames.filter(f => raised(f, hand));
@@ -68,8 +77,9 @@ export function advise(frames, word) {
   const d = (f, a) => Math.hypot(X(f, hand + a) - X(f, hand), Y(f, hand + a) - Y(f, hand));
   const open = FINGERS.map(([tip, mid]) => F.filter(f => d(f, tip) > d(f, mid) * 1.12).length / F.length);
   const wrong = open.map((o, i) => fingers[i] === '1' ? o < .3 : fingers[i] === '0' ? o > .6 : false);
-  if (fingers === '--00') return wrong[2] && wrong[3] ? 'ring' : null;
-  return wrong.filter(Boolean).length >= 2 ? (fingers[0] === '1' ? 'open' : 'close') : null;
+  if (fingers === '--00' && wrong[2] && wrong[3]) return 'ring';
+  if (fingers !== '--00' && wrong.filter(Boolean).length >= 2) return fingers[0] === '1' ? 'open' : 'close';
+  return MOVES.has(word) && travel(F, hand, w) < STILL ? 'still' : null;
 }
 
 export const RECORDED = [.05, .5], LIVE = [.2, .6];

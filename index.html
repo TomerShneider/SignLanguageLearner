@@ -121,7 +121,7 @@ function guesses(top) {
   box.innerHTML = '<h2>מה המחשב ראה</h2>' + top.slice(0, 3).map(g => { const w = byId[g.word], n = Math.round(g.share * 100); return `<div class="${mode === 'practice' && w === cur ? 'want' : ''}"><span>${w.he} <bdi>${w.en}</bdi></span><i style="width:${n}%"></i><span>${n}%</span></div>`; }).join('');
 }
 
-const FIX = { low: 'היד נמוכה מדי, הרם אותה.', high: 'היד גבוהה מדי, הורד אותה.', open: 'פתח את האצבעות.', close: 'סגור את היד לאגרוף.', ring: 'קפל את הקמיצה והזרת.' };
+const FIX = { low: 'היד נמוכה מדי, הרם אותה.', high: 'היד גבוהה מדי, הורד אותה.', open: 'פתח את האצבעות.', close: 'סגור את היד לאגרוף.', ring: 'קפל את הקמיצה והזרת.', still: 'היד כמעט לא זזה, והסימן הזה צריך תנועה.' };
 
 // Every attempt is kept in this browser as body points, never as video, so it can be exported to tune the recognition.
 const store = new Promise(ok => { try { const q = indexedDB.open('signs', 1); q.onupgradeneeded = () => q.result.createObjectStore('tries', { autoIncrement: true }); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); } catch { ok(null); } });
