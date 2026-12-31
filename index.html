@@ -61,7 +61,7 @@ main{max-width:1180px;margin:auto;padding:0 16px 20px;display:grid;grid-template
 <section class="said" id="said" hidden><div><span id="line"></span><button id="clear">ניקוי</button></div></section>
 <section class="all"><div><h2 id="count"></h2><div id="chips"></div>
 <p>שפת סימנים אמריקאית (ASL), לא ישראלית. ההדגמות הן תנועות של מסמנים אמיתיים מתוך <span dir="ltr">Google Isolated Sign Language Recognition (CC BY 4.0)</span>. מודל הזיהוי: <span dir="ltr">hoyso48 (MIT)</span>, מעקב גוף: <span dir="ltr">MediaPipe (Apache 2.0)</span>.</p></div></section>
-<script src="ort/ort.wasm.min.js"></script><script src="mp/holistic.js"></script>
+<script src="ort/ort.wasm.min.js"></script><script src="mp/holistic.js"></script><script src="mp/hands.js"></script>
 <script type="module">
 import { loadEngine, advise, DARK } from './engine.js';
 const $ = i => document.getElementById(i);

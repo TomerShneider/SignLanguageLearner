@@ -135,8 +135,24 @@ export class Recognizer {
   }
 }
 
+// Hands that Holistic lost: the wrist is raised, yet there are no finger points.
+const SIDES = [['leftHandLandmarks', 15], ['rightHandLandmarks', 16]];
+export function lostHands(r) {
+  const p = r.poseLandmarks; if (!p) return [];
+  const y = (p[11].y + p[12].y) / 2, w = Math.abs(p[11].x - p[12].x);
+  return SIDES.filter(([key, wrist]) => !r[key] && p[wrist].y < Math.min(.98, y + w * 1.15));
+}
+// Puts each found hand on the nearest lost wrist, if it is close enough to belong to it.
+export function fillHands(r, hands) {
+  const p = r.poseLandmarks, w = Math.abs(p[11].x - p[12].x);
+  for (const h of hands) {
+    const d = k => Math.hypot(h[0].x - p[k].x, h[0].y - p[k].y), [key, wrist] = d(15) < d(16) ? SIDES[0] : SIDES[1];
+    if (!r[key] && d(wrist) < w * .45) r[key] = h;
+  }
+}
+
 // The model files are stored as base64 text in bin/, because the page's host does not serve their own file types to everyone.
-const SIZES = {'signs': 15036920, 'graph': 2324, 'assets': 22503676, 'pose': 8587352};
+const SIZES = {'signs': 15036920, 'graph': 2324, 'assets': 22503676, 'pose': 8587352, 'handsgraph': 736, 'handsassets': 5768976};
 async function getBinaries(onBytes) {
   const base = new URL('bin/', import.meta.url).href, total = Object.values(SIZES).reduce((a, b) => a + b, 0);
   let got = 0;
@@ -169,6 +185,12 @@ export async function loadEngine(words, onStep) {
   hol.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   let got; hol.onResults(r => { got = r; });
   await hol.initialize();
+  // Second opinion for frames where Holistic sees a raised wrist but no hand. Its hand model is the one inside Holistic's own data.
+  const handUrls = { 'hands.binarypb': blob(bin.handsgraph), 'hands_solution_packed_assets.data': blob(bin.handsassets), 'hand_landmark_full.tflite': blob(bin.assets.subarray(3986256, 9464944)) };
+  const finder = new Hands({ locateFile: f => handUrls[f] || base + 'mp/' + f });
+  finder.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .4, minTrackingConfidence: .4 });
+  let found; finder.onResults(r => { found = r.multiHandLandmarks || []; });
+  await finder.initialize();
   await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', new Float32Array(20 * N * 3).fill(NaN), [20, N, 3]) }); // the first run is slow
   const tiny = document.createElement('canvas'), fix = document.createElement('canvas'); tiny.width = tiny.height = 16;
   const tg = tiny.getContext('2d', { willReadFrequently: true }), fg = fix.getContext('2d');
@@ -187,7 +209,9 @@ export async function loadEngine(words, onStep) {
         fix.width = canvas.width; fix.height = canvas.height;
         fg.filter = `brightness(${Math.min(5, 115 / Math.max(1, light))}) blur(1.1px)`; fg.drawImage(canvas, 0, 0); img = fix;
       }
-      got = null; await hol.send({ image: img }); return got;
+      got = null; await hol.send({ image: img });
+      if (got && lostHands(got).length) { found = []; await finder.send({ image: img }); fillHands(got, found); }
+      return got;
     },
   };
 }
