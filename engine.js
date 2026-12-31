@@ -13,14 +13,65 @@ export function pack(r) {
 
 const hasHand = r => !!(r.leftHandLandmarks || r.rightHandLandmarks);
 
+// Reads one packed frame: x and y of point i.
+const X = (f, i) => f[i * 3], Y = (f, i) => f[i * 3 + 1];
+const shoulders = f => ({ y: (Y(f, 500) + Y(f, 501)) / 2, w: Math.abs(X(f, 500) - X(f, 501)) });
+// Is this hand raised, rather than resting on the lap or the desk? Comparisons with NaN are false.
+const raised = (f, hand) => { const s = shoulders(f); return Y(f, hand) < Math.min(.98, s.y + s.w * 1.15); };
+const handUp = f => raised(f, LH) || raised(f, RH);
+const median = a => { const b = [...a].sort((p, q) => p - q); return b[b.length >> 1]; };
+
+// Share of the signing time in which both hands were raised.
+export function twoHands(frames) {
+  let both = 0, any = 0;
+  for (const f of frames) { const l = raised(f, LH), r = raised(f, RH); both += l && r; any += l || r; }
+  return any ? both / any : 0;
+}
+// Of the taught words only these may be signed with two hands. A two-handed HELP or BABY is thus never taken for one of the others.
+const TWO_HANDED_OK = new Set(['happy', 'sad']);
+// Signs outside the list that the model mixes up with a taught word, though the movement is the same for a learner.
+const SAME_AS = { can: 'yes', sleepy: 'sleep', nap: 'sleep' };
+
+export const DARK = 45;
+const WAIT_MS = 3500, DOWN_MS = 600, MAX_MS = 3500;
+
 // Picks the best word out of `words` (the ones being taught) and says how sure it is.
 // p: score against all 250 signs. share: score against the taught words only.
-// Thresholds were tuned on 125 clips of our words and 40 clips of other words, from many signers.
-export function decide(ranked, words, minP, minShare) {
-  const known = ranked.filter(r => words.has(r.word)), sum = known.reduce((a, r) => a + r.p, 0) || 1;
-  const top = known.map(r => ({ word: r.word, p: r.p, share: r.p / sum }));
-  return { top, word: top[0].p >= minP && top[0].share >= minShare ? top[0].word : null };
+// Thresholds were tuned on 125 clips of our words and 40 clips of other words, from many signers,
+// also darkened, blurred, tilted, mirrored, zoomed and off-centre.
+export function decide(ranked, words, minP, minShare, frames) {
+  const two = twoHands(frames) > .6, score = new Map();
+  for (const r of ranked) { const w = words.has(r.word) ? r.word : words.has(SAME_AS[r.word]) ? SAME_AS[r.word] : null; if (w) score.set(w, (score.get(w) || 0) + r.p); }
+  const known = [...score].map(([word, p]) => ({ word, p })).sort((a, b) => b.p - a.p), sum = known.reduce((a, r) => a + r.p, 0) || 1;
+  const top = known.map(r => ({ ...r, share: r.p / sum })), best = top[0], blocked = two && !TWO_HANDED_OK.has(best.word);
+  return { top, two: blocked, word: !blocked && best.p >= minP && best.share >= minShare ? best.word : null };
 }
+// What correct signs look like, measured on the same clips: height of the palm below the nose (in shoulder widths, 10%-90%),
+// and whether the four fingers are open (1), closed (0) or free (-).
+const SHAPE = {
+  hello: [-.25, .08, '1111'], thankyou: [.5, 1.2, '1111'], please: [.82, .97, '1111'], yes: [.35, .65, '0000'], no: [.31, .88, '--00'],
+  mom: [.27, .49, '1111'], dad: [-.3, -.16, '1111'], bye: [.41, .71, '----'], drink: [.11, .37, '----'], water: [.39, .68, '111-'],
+  hungry: [.76, 1.54, '----'], happy: [.66, 1.01, '1111'], sad: [.2, .6, '1111'], home: [.13, .35, '----'], sleep: [.13, .65, '----'],
+};
+const FINGERS = [[8, 6], [12, 10], [16, 14], [20, 18]], MARGIN = .25;
+
+// The clearest thing to fix, or null: 'low', 'high', 'open', 'close', 'ring' (fold ring finger and pinky).
+export function advise(frames, word) {
+  const [lo, hi, fingers] = SHAPE[word] || []; if (!fingers) return null;
+  const count = h => frames.filter(f => raised(f, h)).length, hand = count(RH) >= count(LH) ? RH : LH, F = frames.filter(f => raised(f, hand));
+  if (F.length < 4) return null;
+  // Turned sideways, the shoulders look narrow, so the face height sets a floor for the scale.
+  const face = f => Math.hypot(X(f, 10) - X(f, 152), Y(f, 10) - Y(f, 152)) || 0;
+  const w = median(F.map(f => Math.max(shoulders(f).w, 1.7 * face(f)))), y = median(F.map(f => ([0, 5, 9, 13, 17].reduce((a, i) => a + Y(f, hand + i), 0) / 5 - Y(f, POSE)) / w));
+  if (y > hi + MARGIN) return 'low';
+  if (y < lo - MARGIN) return 'high';
+  const d = (f, a) => Math.hypot(X(f, hand + a) - X(f, hand), Y(f, hand + a) - Y(f, hand));
+  const open = FINGERS.map(([tip, mid]) => F.filter(f => d(f, tip) > d(f, mid) * 1.12).length / F.length);
+  const wrong = open.map((o, i) => fingers[i] === '1' ? o < .3 : fingers[i] === '0' ? o > .6 : false);
+  if (fingers === '--00') return wrong[2] && wrong[3] ? 'ring' : null;
+  return wrong.filter(Boolean).length >= 2 ? (fingers[0] === '1' ? 'open' : 'close') : null;
+}
+
 export const RECORDED = [.05, .5], LIVE = [.2, .6];
 
 export class Recognizer {
@@ -36,12 +87,29 @@ export class Recognizer {
     return e.map((v, i) => ({ word: this.labels[i], p: v / sum })).sort((a, b) => b.p - a.p);
   }
 
-  // Practice mode: collect everything between start() and stop(), then judge it once.
-  start() { this.rec = { frames: [], hands: 0 }; }
-  async stop() {
-    const { frames, hands } = this.rec; this.rec = null;
-    if (hands < 4) return { word: null, top: [], noHand: true, frames: frames.length };
-    return { ...decide(await this.score(frames), this.words, ...RECORDED), frames: frames.length };
+  // Practice mode: one attempt. Waits for a hand to come up, records, and ends when the hands come down.
+  // Resolves to the verdict, or to null if cancel() was called.
+  record(onPhase) {
+    return new Promise(done => { this.rec = { done, onPhase, all: [], t0: null, up: null, lastUp: 0, hands: 0 }; });
+  }
+  cancel() { const c = this.rec; this.rec = null; if (c) c.done(null); }
+
+  async attempt(r, t) {
+    const c = this.rec; if (c.t0 === null) c.t0 = t;
+    c.all.push({ t, f: pack(r) });
+    if (hasHand(r)) c.hands++;
+    if (handUp(c.all.at(-1).f)) { if (c.up === null) { c.up = t; c.onPhase('sign'); } c.lastUp = t; }
+    const over = c.up === null ? t - c.t0 > WAIT_MS : t - c.lastUp > DOWN_MS || t - c.up > MAX_MS;
+    if (!over) return;
+    this.rec = null;
+    // Some signs start low, so with no raised hand the whole recording is judged as long as a hand was seen.
+    const from = c.up === null ? c.t0 : c.up - 150, whole = c.all.map(b => b.f), frames = c.all.filter(b => b.t >= from).map(b => b.f);
+    const info = { frames, all: whole, fps: Math.round((c.all.length - 1) / Math.max(1, t - c.t0) * 1000) };
+    if (c.hands < 3 || frames.length < 3) return c.done({ word: null, top: [], why: 'hand', ...info });
+    // Two looks, with and without the pause before the sign, averaged.
+    const a = await this.score(frames), b = new Map((await this.score(whole)).map(r => [r.word, r.p]));
+    const mean = a.map(r => ({ word: r.word, p: (r.p + b.get(r.word)) / 2 }));
+    c.done({ ...decide(mean, this.words, ...RECORDED, frames), ...info });
   }
 
   // Free mode: judge the last 3 seconds again and again. A word counts when two checks in a row agree.
@@ -52,7 +120,7 @@ export class Recognizer {
     while (t - this.buf[0].t > 3000) this.buf.shift();
     if (t - this.lastRun < 270 || this.buf.length < 8) return null;
     this.lastRun = t;
-    const res = decide(await this.score(this.buf.map(b => b.f)), this.words, ...LIVE), hit = res.word && res.word === this.streak;
+    const fr = this.buf.map(b => b.f), res = decide(await this.score(fr), this.words, ...LIVE, fr), hit = res.word && res.word === this.streak;
     this.streak = res.word || '';
     if (t - this.blockT > 2500) this.block = '';
     if (!hit || res.word === this.block) return { ...res, word: null };
@@ -62,7 +130,7 @@ export class Recognizer {
 
   // Feed every camera frame here.
   async push(r, t) {
-    if (this.rec) { this.rec.frames.push(pack(r)); if (hasHand(r)) this.rec.hands++; return null; }
+    if (this.rec) { await this.attempt(r, t); return null; }
     return this.live(r, t);
   }
 }
@@ -101,5 +169,25 @@ export async function loadEngine(words, onStep) {
   hol.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   let got; hol.onResults(r => { got = r; });
   await hol.initialize();
-  return { rec: new Recognizer(session, labels, new Set(words)), hol, async track(canvas) { got = null; await hol.send({ image: canvas }); return got; } };
+  await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', new Float32Array(20 * N * 3).fill(NaN), [20, N, 3]) }); // the first run is slow
+  const tiny = document.createElement('canvas'), fix = document.createElement('canvas'); tiny.width = tiny.height = 16;
+  const tg = tiny.getContext('2d', { willReadFrequently: true }), fg = fix.getContext('2d');
+  let light = 128, n = 0;
+  return {
+    rec: new Recognizer(session, labels, new Set(words)), hol,
+    get light() { return light; },
+    async track(canvas) {
+      if (n++ % 10 === 0) {
+        tg.drawImage(canvas, 0, 0, 16, 16); const px = tg.getImageData(0, 0, 16, 16).data;
+        let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2]; light = sum / 768;
+      }
+      // In a dark room the tracker loses the hand. Brightening alone makes it worse, because it lifts the noise too; with a slight blur it helps.
+      let img = canvas;
+      if (light < DARK && 'filter' in fg) {
+        fix.width = canvas.width; fix.height = canvas.height;
+        fg.filter = `brightness(${Math.min(5, 115 / Math.max(1, light))}) blur(1.1px)`; fg.drawImage(canvas, 0, 0); img = fix;
+      }
+      got = null; await hol.send({ image: img }); return got;
+    },
+  };
 }
