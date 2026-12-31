@@ -42,10 +42,11 @@ main{max-width:1180px;margin:auto;padding:0 16px 20px;display:grid;grid-template
 #go{background:var(--pink);border-color:var(--pink);color:#fff;font-size:20px;padding:12px}
 .guess{display:grid;gap:6px;background:var(--paper);border-radius:14px;padding:12px 14px}.guess h2{font-size:16px;margin:0}
 .guess div{display:grid;grid-template-columns:9.5em 1fr 3em;gap:10px;align-items:center;font-size:15px}.guess i{height:12px;border-radius:6px;background:var(--ink);min-width:2px}.guess div.want i{background:var(--pink)}
+.key{margin:0;font-size:14px;display:flex;gap:6px;align-items:center}.key i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink)}.key .palm{background:#ff9dbd}.key .back{background:#d81e5b;margin-inline-start:12px}
 .how{margin:0;font-size:17px;max-width:60ch}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row a{color:var(--ink);font-weight:600;padding:10px 6px}
 </style>
 <section class="learn"><button id="go" hidden>התחל תרגול</button><div class="word"><b id="w-en"></b><span id="w-he"></span></div><canvas id="demo" role="img" aria-label="הדגמה של הסימן"></canvas>
-<section class="guess" id="guess" aria-live="polite" hidden></section><p class="how" id="how"></p><div class="row"><button class="main" id="next">המילה הבאה</button><button id="slow" aria-pressed="false">הילוך איטי</button><a id="real" target="_blank" rel="noopener">סרטון של אדם אמיתי</a></div></section></main>
+<section class="guess" id="guess" aria-live="polite" hidden></section><p class="key"><i class="palm"></i>כף היד <i class="back"></i>גב היד</p><p class="how" id="how"></p><div class="row"><button class="main" id="next">המילה הבאה</button><button id="slow" aria-pressed="false">הילוך איטי</button><a id="real" target="_blank" rel="noopener">סרטון של אדם אמיתי</a></div></section></main>
 <style>
 .tries{max-width:1180px;margin:auto;padding:0 16px 16px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.tries small{font-size:14px}
 #see{margin:8px 0 0;font-weight:600}
@@ -64,6 +65,7 @@ main{max-width:1180px;margin:auto;padding:0 16px 20px;display:grid;grid-template
 <script src="ort/ort.wasm.min.js"></script><script src="mp/holistic.js"></script><script src="mp/hands.js"></script>
 <script type="module">
 import { loadEngine, advise, DARK } from './engine.js';
+import { draw, poseAt, traits } from './figure.js';
 const $ = i => document.getElementById(i);
 const WORDS = [
   ['hello', 'HELLO', 'שלום', 'יד שטוחה ליד המצח, ואז מרחיקים אותה החוצה, כמו הצדעה.'],
@@ -217,31 +219,13 @@ if (ticks++ % 8 === 0) { const t = look(r, E.light); if (t !== seen) $('see').te
   }
 };
 
-// The stick figure. Mirrored, so you copy it as you would a mirror.
 const dc = $('demo'), d = dc.getContext('2d');
 function figure(now) {
   requestAnimationFrame(figure); if (!demos) return;
   const W = dc.clientWidth, H = dc.clientHeight, k = devicePixelRatio || 1;
   if (dc.width !== Math.round(W * k) || dc.height !== Math.round(H * k)) { dc.width = Math.round(W * k); dc.height = Math.round(H * k); }
-  d.setTransform(k, 0, 0, k, 0, 0); d.clearRect(0, 0, W, H);
-  const F = demos[cur.id], fps = slow ? 5 : 12, n = F.length, hold = fps * .6;
-  const pos = (Math.max(0, now - demoT) / 1000 * fps) % (n + hold), a = F[Math.min(n - 1, Math.floor(pos))], b = F[Math.min(n - 1, Math.floor(pos) + 1)], u = pos % 1;
-  const f = a.map((p, i) => p && b[i] ? [p[0] + (b[i][0] - p[0]) * u, p[1] + (b[i][1] - p[1]) * u] : p);
-  const L = f[11], R = f[12]; if (!L || !R) return;
-  const cx = (L[0] + R[0]) / 2, cy = (L[1] + R[1]) / 2, sw = Math.abs(L[0] - R[0]) || 1, S = H * .4 / sw * .92;
-  const P = p => [W / 2 - (p[0] - cx) * S, H * .5 + (p[1] - cy) * S];
-  const line = (o, E, w, c) => { d.strokeStyle = c; d.lineWidth = w; d.lineCap = d.lineJoin = 'round'; d.beginPath(); for (const [i, j] of E) { const p = f[i + o], q = f[j + o]; if (p && q) { d.moveTo(...P(p)); d.lineTo(...P(q)); } } d.stroke(); };
-  const e1 = f[7], e2 = f[8];
-  if (e1 && e2) {
-    const [x1, y1] = P(e1), [x2, y2] = P(e2), r = Math.abs(x1 - x2) / 2 * 1.05, x = (x1 + x2) / 2, y = (y1 + y2) / 2;
-    d.fillStyle = '#ffd02e'; d.beginPath(); d.ellipse(x, y, r, r * 1.35, 0, 0, 7); d.fill();
-    d.fillStyle = '#1d1830'; for (const i of [2, 5]) if (f[i]) { d.beginPath(); d.arc(...P(f[i]), 3.5, 0, 7); d.fill(); }
-    line(0, [[9, 10]], 3, '#1d1830');
-  }
-  const hip = H + 10, ls = P(L), rs = P(R); d.fillStyle = '#1d183018'; d.beginPath(); d.moveTo(...ls); d.lineTo(...rs); d.lineTo(rs[0] + (ls[0] - rs[0]) * .1, hip); d.lineTo(ls[0] - (ls[0] - rs[0]) * .1, hip); d.fill();
-  if (f[25]) f[15] = f[25]; if (f[46]) f[16] = f[46]; // end each arm at the hand itself
-  line(0, [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16]], 7, '#1d1830');
-  line(25, BONES, 5, '#d81e5b'); line(46, BONES, 5, '#d81e5b');
+  d.setTransform(k, 0, 0, k, 0, 0);
+  const F = demos[cur.id]; draw(d, W, H, poseAt(F, cur.id, (now - demoT) / 1000, slow ? 5 : 11), traits(F));
 }
 pick(cur); requestAnimationFrame(figure);
 fetch('demos.json').then(r => r.json()).then(j => { demos = j; }).catch(() => { $('how').textContent += ' (ההדגמה לא נטענה, רענן את הדף.)'; });
