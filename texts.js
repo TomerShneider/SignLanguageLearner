@@ -9,13 +9,15 @@ export const TEXTS = {
     otherLanguage: 'English',
 
     // Turning the camera on
-    welcome: 'הכול קורה במכשיר שלך. הווידאו לא נשמר ולא נשלח.',
+    welcome: 'אני מראה לך סימן, אתה עושה אותו מול המצלמה, וכל הצלחה הופכת למדבקה.',
+    privacy: 'הכול קורה במכשיר שלך. הווידאו לא נשמר ולא נשלח.',
     start: 'להפעיל מצלמה',
     startAgain: 'לנסות שוב',
     reload: 'טעינה מחדש',
     waitingForCamera: 'ממתין לאישור המצלמה…',
-    loading: percent => `טוען את הזיהוי… ${percent}%. בפעם הראשונה זה לוקח זמן, כדאי ב-Wi-Fi.`,
-    starting: 'מפעיל את הזיהוי…',
+    oneMoment: 'רק רגע…',
+    loading: 'בפעם הראשונה זה לוקח קצת זמן, כדאי ב-Wi-Fi. בפעם הבאה זה ייפתח מיד.',
+    loaded: percent => `טוען… ${percent}%`,
     noGraphics: 'הדפדפן רץ בלי האצה גרפית, והמעקב צריך אותה. הפעל "האצת חומרה" בהגדרות הדפדפן, או נסה בכרום.',
     loadingFailed: 'הטעינה נכשלה. בדוק את החיבור לאינטרנט.',
     recognitionFailed: 'הזיהוי נעצר בגלל תקלה.',
@@ -59,6 +61,7 @@ export const TEXTS = {
     handStill: 'היד כמעט לא זזה, והסימן הזה צריך תנועה.',
     demo: 'הדמות מדגימה את הסימן',
     demoFailed: 'ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.',
+    howToSpeak: 'תסמן מילה אחת בכל פעם, עם הפסקה קצרה ביניהן.',
     newSentence: 'להתחיל משפט חדש',
 
     // The album
@@ -101,13 +104,15 @@ export const TEXTS = {
     asl: 'American Sign Language (ASL)',
     otherLanguage: 'עברית',
 
-    welcome: 'Everything happens on your device. The video is never saved or sent.',
+    welcome: 'I show you a sign, you do it in front of the camera, and every success becomes a sticker.',
+    privacy: 'Everything happens on your device. The video is never saved or sent.',
     start: 'Turn on the camera',
     startAgain: 'Try again',
     reload: 'Load again',
     waitingForCamera: 'Waiting for permission to use the camera…',
-    loading: percent => `Loading the recognition… ${percent}%. The first time takes a while, so Wi-Fi is best.`,
-    starting: 'Starting the recognition…',
+    oneMoment: 'One moment…',
+    loading: 'The first time takes a while, so Wi-Fi is best. Next time it opens at once.',
+    loaded: percent => `Loading… ${percent}%`,
     noGraphics: 'Your browser runs without graphics acceleration, which the tracking needs. '
       + 'Turn on "hardware acceleration" in its settings, or try Chrome.',
     loadingFailed: 'Loading failed. Check your internet connection.',
@@ -151,6 +156,7 @@ export const TEXTS = {
     handStill: 'Your hand hardly moved, and this sign needs movement.',
     demo: 'The character shows the sign',
     demoFailed: 'The demo did not load. Refresh the page to try again.',
+    howToSpeak: 'Sign one word at a time, with a short pause in between.',
     newSentence: 'Start a new sentence',
 
     album: 'My album',

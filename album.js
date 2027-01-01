@@ -19,6 +19,10 @@ export class Album {
     this.refresh();
   }
 
+  stickerOf(word) {
+    return this.stickers.get(word);
+  }
+
   has(word) {
     return this.learned.has(word.id);
   }
@@ -45,7 +49,7 @@ export class Album {
   // `recordings` are those of the demo.
   draw(recordings, look) {
     this.words.forEach((word, i) => {
-      drawStill(this.stickers.get(word).querySelector('canvas'), word, recordings, { ...look, shirt: i });
+      drawStill(this.stickerOf(word).querySelector('canvas'), word, recordings, { ...look, shirt: i });
     });
   }
 }

@@ -18,6 +18,7 @@
       <h1 data-text="title"></h1>
       <p class="language" data-text="asl"></p>
       <p id="status" role="status"></p>
+      <p class="privacy" data-text="privacy"></p>
       <button class="main" id="start" aria-describedby="status"></button>
     </section>
 
@@ -68,9 +69,12 @@
     <canvas id="demo" role="img" data-label="demo"></canvas>
 
     <section id="said">
-      <p id="said-words" lang="en"></p>
+      <div id="said-words"></div>
+      <p id="how-to-speak" data-text="howToSpeak"></p>
       <button class="second" id="clear-said" data-text="newSentence"></button>
     </section>
+
+    <section id="strip" data-label="album"></section> <!-- the stickers, when the screen is wide. See fitToScreen() in app.js. -->
 
     <div id="buttons">
       <button class="main" id="main"></button>
@@ -81,7 +85,7 @@
 
   <dialog id="album" aria-labelledby="album-title">
     <div class="title"><h2 id="album-title" data-text="album"></h2><span id="album-count"></span></div>
-    <div id="stickers"></div>
+    <div id="album-place"><div id="stickers"></div></div>
     <p data-text="chooseFromAlbum"></p>
     <button class="main" id="close-album" data-text="backToPractice"></button>
   </dialog>

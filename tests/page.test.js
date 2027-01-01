@@ -37,7 +37,7 @@ after(async () => {
  */
 function pageTest(name, { prepare, realModels = false }, check) {
   test(name, { timeout: 120_000 }, async () => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
     const unhandled = [];
     const outside = [];
     page.on('pageerror', error => unhandled.push(error.message));
@@ -77,7 +77,7 @@ async function attempt(page, id, details = {}, button = '#main', signNow = 'עכ
 }
 
 const choose = async (page, word) => {
-  await page.click('#open-album');
+  if (!await page.isVisible('#strip')) await page.click('#open-album'); // a wide screen shows the album all the time
   await page.click(`#stickers button:has-text("${word}")`);
 };
 
@@ -250,9 +250,10 @@ pageTest('free mode collects the words', {}, async page => {
     await page.evaluate(word => globalThis.sayNext(word), id);
     await see(page, '#said-words', id.toUpperCase());
   }
-  assert.equal(await page.textContent('#said-words'), 'MOM  HELLO');
+  assert.deepEqual(await page.locator('#said-words b').allInnerTexts(), ['אמא', 'שלום']);
   await page.click('#clear-said');
   assert.equal(await page.textContent('#said-words'), '');
+  assert.equal(await page.isVisible('#how-to-speak'), true);
   await page.click('#mode');
   assert.equal(await page.isVisible('#main'), true);
 });
@@ -302,10 +303,20 @@ pageTest('space starts and stops an attempt, except on a button', {}, async page
   await see(page, '#main', 'אני מוכן');
 });
 
-pageTest('the page fits a phone', {}, async page => {
-  await page.setViewportSize({ width: 390, height: 800 });
+pageTest('the page fits a phone and a computer', {}, async page => {
   await startCamera(page);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  assert.equal(await width(), 390);
+  assert.equal(await page.isVisible('#strip'), false);
+
+  await page.click('#open-album');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  assert.equal(await width(), 1280);
+  await choose(page, 'אבא');
+  await attempt(page, 'dad');
+  await see(page, '#success', 'אבא!');
+  await page.click('#main');
+  await see(page, '#word-name', 'ביי');
 });
 
 const isBig = request => BIG_FILES.some(file => request.url().endsWith(`${file.path}?${file.version}`));
@@ -413,7 +424,7 @@ pageTest('when the video does not play, the camera is turned off', {
   }),
 }, async page => {
   await page.click('#start');
-  await page.locator('#start').waitFor();
+  await see(page, '#start', 'טעינה מחדש');
   assert.deepEqual(await page.evaluate(() => globalThis.stream.getTracks().map(track => track.readyState)), ['ended']);
 });
 

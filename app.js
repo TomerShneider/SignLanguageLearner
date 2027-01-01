@@ -18,6 +18,9 @@ const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+const GREETING = WORDS.find(word => word.id === 'bye'); // the character waves on the first screen
+const WIDE = matchMedia('(min-width: 900px) and (min-height: 600px)'); // the same as in style.css
+
 let mode = 'practice'; // or 'free'
 let current; // the word being practised
 let said = []; // the words recognised in free mode
@@ -57,9 +60,10 @@ function setStep(newStep) {
   demo.busy = step === 'signing';
 }
 
+// The text is a key of texts.js, or a list with its values.
 // A button without an action only tells what is happening. It keeps the focus, so it is not really disabled.
-function setButton(button, [key, action] = ['stop', undefined]) {
-  button.textContent = text(key);
+function setButton(button, /** @type {any[]} */ [key, action] = ['stop']) {
+  button.textContent = text(...[key].flat());
   button.onclick = action ?? null;
   button.setAttribute('aria-disabled', String(!action));
 }
@@ -70,12 +74,13 @@ const announce = message => { $('announcement').textContent = message; };
 // Brings the page in line with the state above.
 function refresh() {
   document.body.dataset.view = cameraOn ? mode : 'welcome';
-  demo.hidden = !cameraOn || mode === 'free';
-  const [statusKey, ...values] = status;
-  $('status').textContent = text(statusKey, ...values);
-  $('start').textContent = text(startButton);
+  demo.hidden = cameraOn && mode === 'free';
+  const shown = cameraOn ? current : GREETING;
+  if (demo.word !== shown) demo.show(shown);
+  $('status').textContent = text(status);
+  setButton($('start'), [start.label, start.action]);
   $('mode').textContent = text(mode === 'practice' ? 'freeMode' : 'practice');
-  $('said-words').textContent = said.map(word => word.en).join('  ');
+  showSaid();
   $('album-count').textContent = text('collected', album.count, WORDS.length);
   $('open-album').textContent = album.count ? text('stickers', album.count) : text('album');
 }
@@ -94,7 +99,6 @@ function chooseWord(word) {
   document.body.style.setProperty('--letters', String(Math.max(...nameOf(word).split(' ').map(part => part.length))));
   $('how').textContent = howTo(word);
   $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
-  demo.show(word);
   refresh();
 }
 
@@ -179,9 +183,10 @@ function placeOf(element) {
 
 async function flyToAlbum() {
   const SIZE = 0.2; // at the end of the flight
-  const goal = placeOf($('open-album'));
-  const right = goal.left + $('open-album').offsetWidth / 2 - $('demo').offsetWidth / 2;
-  const down = goal.top + $('open-album').offsetHeight - $('demo').offsetParent.clientHeight; // it is placed by its feet
+  const target = WIDE.matches ? album.stickerOf(current) : $('open-album');
+  const goal = placeOf(target);
+  const right = goal.left + target.offsetWidth / 2 - $('demo').offsetWidth / 2;
+  const down = goal.top + target.offsetHeight - $('demo').offsetParent.clientHeight; // it is placed by its feet
   const flight = $('demo').animate([
     { transform: getComputedStyle($('demo')).transform },
     { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 1, offset: 0.85 },
@@ -219,6 +224,20 @@ function hideGuesses() {
 }
 
 // --- Free mode ---
+
+const SAID_SHOWN = 3; // how many of the last words
+
+function showSaid() {
+  $('how-to-speak').hidden = said.length > 0;
+  $('clear-said').hidden = said.length === 0;
+  $('said-words').replaceChildren(...said.slice(-SAID_SHOWN).map(word => {
+    const item = document.createElement('div');
+    item.innerHTML = `<canvas width="290" height="320"></canvas>
+      <b>${nameOf(word)}</b><span class="english" lang="en">${word.en}</span>`;
+    if (demo.recordings) drawStill(item.querySelector('canvas'), word, demo.recordings, look());
+    return item;
+  }));
+}
 
 function sayWord(decision) {
   const { word } = decision;
@@ -260,24 +279,24 @@ function reportAttempts(error) {
 
 // --- Turning the camera on ---
 
-let status = ['welcome']; // a key of texts.js, and its values
-let startButton = 'start';
+let status = 'welcome'; // a key of texts.js
+let start = { label: ['start'], action: () => startCamera() }; // the button
 
-function showStatus(...newStatus) {
+function showWelcome(newStatus, label, action) {
   status = newStatus;
+  start = { label, action };
   refresh();
 }
 
 async function startCamera() {
   if (!document.createElement('canvas').getContext('webgl2')) {
-    showStatus('noGraphics');
+    showWelcome('noGraphics', ['startAgain'], startCamera);
     return;
   }
 
-  $('start').hidden = true;
   let video;
   try {
-    showStatus('waitingForCamera');
+    showWelcome('waitingForCamera', ['oneMoment']);
     video = await openCamera();
     if (!recognizer) await loadRecognition();
     cameraOn = true;
@@ -287,29 +306,26 @@ async function startCamera() {
   } catch (error) {
     console.error(error);
     if (video) closeCamera(video);
-    const known = CAMERA_ERRORS.includes(error.name);
-    showStatus(known ? error.name : cameraOn ? 'recognitionFailed' : 'loadingFailed');
+    const wasOn = cameraOn;
     cameraOn = false;
     stop();
     showQuality(null);
-    if (known) {
-      startButton = 'startAgain';
+    if (CAMERA_ERRORS.includes(error.name)) {
+      showWelcome(error.name, ['startAgain'], startCamera);
     } else {
       // The libraries cannot recover from a failure. Loading the page again also frees their memory.
-      startButton = 'reload';
-      $('start').onclick = () => location.reload();
+      showWelcome(wasOn ? 'recognitionFailed' : 'loadingFailed', ['reload'], () => location.reload());
     }
-    $('start').hidden = false;
     $('start').focus({ preventScroll: true });
-    refresh();
   }
 }
 
 async function loadRecognition() {
   const files = await loadBigFiles(part => {
-    showStatus('loading', Math.floor(part * 100));
+    showWelcome('loading', ['loaded', Math.floor(part * 100)]);
+    $('start').style.setProperty('--part', String(part));
   });
-  showStatus('starting');
+  showWelcome('loading', ['oneMoment']);
 
   ort.env.wasm.numThreads = 1; // more threads need HTTP headers that GitHub Pages cannot send
   ort.env.wasm.wasmPaths = { wasm: files['ort/ort-wasm-simd-threaded.wasm'] };
@@ -375,32 +391,38 @@ function applyLanguage() {
   chooseWord(current); // shows it, with everything around it
 }
 
+const look = () => ({ colourFingertips: settings.fingerColours });
+
 function applySettings() {
   document.body.classList.toggle('no-english', !settings.english || settings.language === 'en');
   demo.setSlow(settings.slow);
   demo.colourFingertips = settings.fingerColours;
   if (demo.recordings) {
-    const look = { colourFingertips: settings.fingerColours };
-    album.draw(demo.recordings, look);
-    drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look);
+    album.draw(demo.recordings, look());
+    drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look());
   }
   refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
 }
 
 // --- Start ---
 
-// How much the character grows after a success: as much as the room above the words allows.
+// How large the character is when it is large: as much as the room above the words allows.
+// A wide screen has room for the album next to the lesson. Otherwise it is a page of its own.
 function fitToScreen() {
-  const WORDS_HEIGHT = 410, CHARACTER_HEIGHT = 255;
-  const grown = Math.min(1.6, innerWidth / 280, (innerHeight - WORDS_HEIGHT) / CHARACTER_HEIGHT);
-  document.body.style.setProperty('--grown', String(Math.max(0.6, grown)));
+  const CHARACTER_HEIGHT = 255;
+  const wordsHeight = WIDE.matches ? 490 : 410;
+  const large = Math.min(1.6, innerWidth / 280, (innerHeight - wordsHeight) / CHARACTER_HEIGHT);
+  document.body.style.setProperty('--large', String(Math.max(0.6, large)));
+
+  const place = WIDE.matches ? $('strip') : $('album-place');
+  if ($('stickers').parentElement !== place) place.append($('stickers'));
+  if (WIDE.matches && page('album').open) page('album').close();
 }
 addEventListener('resize', fitToScreen);
 fitToScreen();
 
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
-$('start').onclick = startCamera;
 $('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
 $('open-album').onclick = () => {
   stop();
