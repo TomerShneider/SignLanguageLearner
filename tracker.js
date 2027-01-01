@@ -5,6 +5,7 @@ import { LEFT_WRIST, RIGHT_WRIST, isRaised, shoulderWidth, toFrame, x, y } from 
 // it is low for a well-lit person in front of a black wall, and brightening that picture ruins it.
 export const DARK = 70; // below this the tracker loses the hands
 const WELL_LIT = 150; // what dark pictures are brightened to
+const MEASURE_EVERY = 500; // milliseconds
 const THUMBNAIL_SIZE = 16; // enough to measure the brightness
 
 const SIDES = [
@@ -68,7 +69,7 @@ export class Tracker {
     this.handFinder.onResults(result => { this.foundHands = result.multiHandLandmarks; });
 
     this.brightness = 255;
-    this.picturesSeen = 0;
+    this.brightnessMeasured = -Infinity; // the time
     this.thumbnail = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     this.thumbnail.canvas.width = this.thumbnail.canvas.height = THUMBNAIL_SIZE;
     this.small = document.createElement('canvas').getContext('2d');
@@ -77,7 +78,10 @@ export class Tracker {
 
   // Returns MediaPipe's result for one picture, or null.
   async track(canvas) {
-    if (this.picturesSeen++ % 10 === 0) this.brightness = this.measureBrightness(canvas);
+    if (performance.now() - this.brightnessMeasured > MEASURE_EVERY) {
+      this.brightness = this.measureBrightness(canvas);
+      this.brightnessMeasured = performance.now();
+    }
     const image = this.brightness < DARK ? this.brighten(canvas) : canvas;
 
     this.tracked = null;

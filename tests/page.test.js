@@ -238,6 +238,20 @@ pageTest('the page can go on by itself after a success', {}, async page => {
   await see(page, '#success', 'תודה!');
 });
 
+pageTest('the tracker rests between attempts, so that everything moves smoothly', {}, async page => {
+  await startCamera(page);
+  const trackedIn = async milliseconds => {
+    await page.evaluate(() => { globalThis.picturesTracked = 0; });
+    await page.waitForTimeout(milliseconds);
+    return page.evaluate(() => globalThis.picturesTracked);
+  };
+  assert.ok(await trackedIn(2000) <= 3);
+  await page.click('#main');
+  assert.ok(await trackedIn(1000) > 5);
+  await page.click('#open-settings');
+  assert.ok(await trackedIn(2000) <= 3);
+});
+
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
   await choose(page, 'שמח');

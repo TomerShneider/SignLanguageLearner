@@ -60,8 +60,10 @@ body:not([data-step=yes]) #applause { transform: translateY(100%); visibility: h
 body.no-english .english { display: none; }
 
 /* Camera */
-#camera-box { position: relative; flex: 1; min-height: 0; border-radius: 42px; overflow: hidden; background: #a5dac5; }
-#camera { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); /* like a mirror */ }
+#camera-box { position: relative; container-type: size; flex: 1; min-height: 0; border-radius: 42px; overflow: hidden; background: #a5dac5; }
+/* The recognition sees a square from the middle of the video. This square covers the box, so the learner sees no more than that. */
+#picture { position: absolute; top: 50%; left: 50%; width: max(100cqw, 100cqh); aspect-ratio: 1; transform: translate(-50%, -50%) scaleX(-1); /* like a mirror */ }
+#camera, #hand-lines { position: absolute; width: 100%; height: 100%; object-fit: cover; }
 .pills { position: absolute; inset: 18px 18px auto; display: flex; gap: 8px; justify-content: space-between; }
 #picture-quality { position: absolute; inset: 74px 18px auto; width: fit-content; margin: auto; padding: 9px 18px; border-radius: 24px; background: var(--ink); color: #fff; font-size: 17px; text-align: center; }
 #picture-quality:empty { display: none; }
@@ -91,6 +93,7 @@ body:not([data-step=miss]) #missed { display: none; }
   transform: translate(-38px, -128px) rotate(-6deg);
   transform-origin: 50% 100%;
   transition: transform .95s var(--smooth);
+  will-change: transform;
 }
 @media (max-width: 350px) { #demo { transform: translate(-58px, -128px) rotate(-6deg) scale(.85); } }
 [data-view=welcome] #demo,

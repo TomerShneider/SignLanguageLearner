@@ -23,7 +23,10 @@
     </section>
 
     <section id="camera-box" data-label="camera">
-      <canvas id="camera"></canvas>
+      <div id="picture">
+        <video id="camera" muted playsinline></video>
+        <canvas id="hand-lines"></canvas>
+      </div>
       <svg id="time-left" aria-hidden="true"><rect width="100%" height="100%" rx="42" pathLength="100"></rect></svg>
       <div id="countdown" aria-hidden="true"></div>
       <div class="pills">

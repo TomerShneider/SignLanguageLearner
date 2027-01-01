@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { advise } from '../advice.js';
 import { BIG_FILES } from '../download.js';
-import { describe, poseAt } from '../character/movement.js';
+import { describe, normalise, poseAt, turnInto } from '../character/movement.js';
 import { holdsOpenHandAtChin } from '../openhand.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
 import { Recognizer, decide } from '../recognizer.js';
@@ -175,6 +175,18 @@ test('a person lit in front of a black wall is not taken for a dark room', () =>
   const picture = (share, level) => Array.from({ length: 256 }, (_, i) => grey(i < 256 * share ? level : 0)).flat();
   assert.ok(brightnessOf(picture(0.05, 100)) > DARK);
   assert.ok(brightnessOf(picture(1, 30)) < DARK);
+});
+
+test('the character turns from one word into another without a jump', () => {
+  const shownAt = (id, seconds) => {
+    const frames = normalise(demos[id]);
+    return { pose: poseAt(frames, seconds, 11), traits: describe(frames) };
+  };
+  const from = shownAt('hungry', 1), to = shownAt('dad', 0.4);
+  const close = (a, b) => a.pose.flat().every((value, i) => Math.abs(value - b.pose.flat()[i]) < 1e-9);
+  assert.ok(close(turnInto(from, to, 0), from));
+  assert.ok(close(turnInto(from, to, 1), to));
+  assert.equal(turnInto(from, to, 1).traits.zoom, to.traits.zoom);
 });
 
 test('the drawing has a complete pose at every moment', () => {

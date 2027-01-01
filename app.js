@@ -2,7 +2,7 @@
 import { advise } from './advice.js';
 import { Album, drawStill } from './album.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
-import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
+import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, openCamera, pictures } from './camera.js';
 import { Demo } from './character/demo.js';
 import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
@@ -14,6 +14,7 @@ import { WORDS } from './words.js';
 
 const $ = id => document.getElementById(id);
 const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
+const LOOK_EVERY = 1000; // milliseconds, between attempts
 const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -59,7 +60,7 @@ function setStep(newStep) {
   $('second').hidden = !second;
   if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
   if (step === 'ready' || step === 'yes') $('how').textContent = howTo(current); // no longer what there was to fix
-  demo.setDetail(step === 'yes' ? 3 : 2);
+  demo.setDetail(step === 'yes' ? 2.5 : 2);
   demo.busy = step === 'signing';
 }
 
@@ -302,18 +303,19 @@ async function startCamera() {
     return;
   }
 
-  let video;
+  const video = /** @type {HTMLVideoElement} */ ($('camera'));
   try {
     showWelcome('waitingForCamera', ['oneMoment']);
-    video = await openCamera();
+    await openCamera(video);
     if (!recognizer) await loadRecognition();
     cameraOn = true;
+    keepAwake(video);
     refresh();
     $(mode === 'practice' ? 'main' : 'mode').focus({ preventScroll: true }); // the button that had it is gone
     await watch(video);
   } catch (error) {
     console.error(error);
-    if (video) closeCamera(video);
+    closeCamera(video);
     const wasOn = cameraOn;
     cameraOn = false;
     stop();
@@ -347,18 +349,27 @@ async function loadRecognition() {
   for (const url of Object.values(files)) URL.revokeObjectURL(url); // frees the memory
 }
 
-// Tracks the learner for as long as the camera is on.
+// Is the learner signing, or about to? Then every picture is tracked.
+function isFollowing() {
+  const lookingElsewhere = document.querySelector('dialog[open]') !== null;
+  return !lookingElsewhere && (mode === 'free' || step === 'countdown' || step === 'signing');
+}
+
+// Tracks the learner for as long as the camera is on. Tracking blocks the page for a moment, and everything that moves with it.
+// So between attempts it only looks now and then whether the learner can be seen well.
 async function watch(video) {
+  let lastLook = -Infinity;
   for await (const picture of pictures(video)) {
     const time = performance.now();
+    if (!isFollowing() && time - lastLook < LOOK_EVERY) continue;
     const tracked = await tracker.track(picture);
-    showPicture($('camera'), picture, tracked);
+    lastLook = performance.now();
+    drawHandLines($('hand-lines'), isFollowing() ? tracked : null);
     if (!tracked) continue;
 
     const frame = toFrame(tracked);
     showQuality(judgePicture(frame, tracker.brightness));
-    if (mode === 'practice' && !recognizer.recording) continue;
-    if (document.querySelector('dialog[open]')) continue; // the learner is looking at another page
+    if (!isFollowing() || (mode === 'practice' && !recognizer.recording)) continue;
     const decision = await recognizer.push(frame, time);
     if (decision && mode === 'free') sayWord(decision); // the mode may have changed while the model was running
   }
@@ -428,6 +439,7 @@ fitToScreen();
 
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
+document.addEventListener('visibilitychange', () => keepAwake($('camera')));
 $('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
 $('open-album').onclick = () => {
   stop();

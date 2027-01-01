@@ -1,4 +1,4 @@
-// The camera: opening it, reading its pictures, and showing them with the hands marked.
+// The camera: opening it, reading its pictures, and marking the hands on them.
 import { LEFT_SHOULDER, NOSE, RIGHT_SHOULDER, wasFound, x, y } from './points.js';
 import { DARK } from './tracker.js';
 
@@ -9,11 +9,9 @@ export const CAMERA_ERRORS = ['NoCameraAccess', 'NotAllowedError', 'NotFoundErro
 
 const cameraError = name => Object.assign(new Error(name), { name });
 
-// Returns a playing video of the learner.
-export async function openCamera() {
+// Plays the learner in a video element.
+export async function openCamera(video) {
   if (!navigator.mediaDevices) throw cameraError('NoCameraAccess'); // browsers hide it on plain http
-  const video = document.createElement('video');
-  video.muted = video.playsInline = true; // without these, phones refuse to play it inside the page
   video.srcObject = await navigator.mediaDevices.getUserMedia({
     video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },
   });
@@ -23,11 +21,22 @@ export async function openCamera() {
     closeCamera(video);
     throw error;
   }
-  return video;
 }
 
 export function closeCamera(video) {
-  for (const track of video.srcObject.getTracks()) track.stop();
+  for (const track of video.srcObject?.getTracks() ?? []) track.stop();
+  video.srcObject = null;
+}
+
+// A phone would turn its screen off, because nobody touches it during an attempt. Coming back from another app, it
+// forgets that, and may leave the video paused. Not every browser can do this, and the page works without it.
+export async function keepAwake(video) {
+  if (document.visibilityState !== 'visible' || !video.srcObject) return;
+  try {
+    await Promise.all([video.play(), navigator.wakeLock?.request('screen')]);
+  } catch (error) {
+    console.warn('The screen may turn off.', error);
+  }
 }
 
 // Goes through the camera's pictures as they come, each as a canvas with the centre square.
@@ -60,10 +69,10 @@ const HAND_LINES = [
   [13, 17], [17, 18], [18, 19], [19, 20], [0, 17], // pinky
 ];
 
-export function showPicture(canvas, picture, tracked) {
-  if (canvas.width !== SIZE) canvas.width = canvas.height = SIZE;
+// Shows the learner that the hands are seen. Without `tracked` it removes the lines.
+export function drawHandLines(canvas, tracked) {
+  canvas.width = canvas.height = SIZE; // also clears it
   const context = canvas.getContext('2d');
-  context.drawImage(picture, 0, 0);
   context.strokeStyle = '#ffd02e';
   context.lineWidth = 4;
   context.lineCap = 'round';

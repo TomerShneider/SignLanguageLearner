@@ -14,6 +14,26 @@ const FINGERTIPS = [4, 8, 12, 16, 20];
 
 const ease = t => t * t * (3 - 2 * t); // starts and ends gently
 
+// Every frame the same size and in the same place: the middle of the shoulders is at x = 0 and the nose at y = 0, and the
+// shoulders are 1 apart. Then a pose of one word can turn into a pose of another.
+export function normalise(frames) {
+  return frames.map(frame => {
+    const width = distance(frame[LEFT_SHOULDER], frame[RIGHT_SHOULDER]);
+    const centre = middle(frame[LEFT_SHOULDER], frame[RIGHT_SHOULDER])[0];
+    return frame.map(([x, y]) => [(x - centre) / width, (y - frame[NOSE][1]) / width]);
+  });
+}
+
+// On the way from one pose to another, with the traits of the figure. `part` runs from 0 to 1.
+export function turnInto(from, to, part) {
+  const t = ease(part);
+  const mixed = trait => from.traits[trait] + (to.traits[trait] - from.traits[trait]) * t;
+  return {
+    pose: to.pose.map((point, i) => between(from.pose[i], point, t)),
+    traits: { ...(part < 0.5 ? from : to).traits, headSize: mixed('headSize'), zoom: mixed('zoom') },
+  };
+}
+
 const RAISE = 5; // how many frames the arm takes to come up, and to go down again
 const LINK = 2; // and to get back to the start when the sign is repeated
 
