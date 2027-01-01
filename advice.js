@@ -17,6 +17,8 @@ const FINGERS = [
 const HEIGHT_MARGIN = 0.25; // how far outside the usual range the palm may be
 const STILL = 0.17; // a hand that travels less than this was held in place
 
+const LEANING = 45; // degrees. Correct signers hold an upright hand steeper than this.
+
 const average = values => values.reduce((sum, v) => sum + v, 0) / values.length;
 const sorted = values => [...values].sort((a, b) => a - b);
 const median = values => sorted(values)[values.length >> 1];
@@ -35,6 +37,8 @@ export function advise(frames, word) {
   if (palmHeight > lowest + HEIGHT_MARGIN) return 'handLow';
   if (palmHeight < highest - HEIGHT_MARGIN) return 'handHigh';
 
+  if (word.upright && median(signing.map(frame => steepness(frame, hand))) < LEANING) return 'fingersUp';
+
   if (wrongFingers(signing, hand, word.fingers) >= 2) {
     if (word.fingers === '0000') return 'closeHand';
     return word.fingers === '--00' ? 'foldRing' : 'openFingers';
@@ -49,6 +53,13 @@ function bodyScale(frame) {
   const FOREHEAD = 10, CHIN = 152;
   const faceHeight = distance(frame, FOREHEAD, CHIN) || 0;
   return Math.max(shoulderWidth(frame), faceHeight * 1.7);
+}
+
+// The direction of the palm in degrees: 90 when the fingers point straight up, 0 when they point sideways.
+function steepness(frame, hand) {
+  const MIDDLE_BASE = hand + 9;
+  const up = y(frame, hand + WRIST) - y(frame, MIDDLE_BASE);
+  return Math.atan2(up, Math.abs(x(frame, MIDDLE_BASE) - x(frame, hand + WRIST))) * 180 / Math.PI;
 }
 
 // How many fingers were clearly open when they should be closed, or the other way round.

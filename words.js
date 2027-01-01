@@ -7,6 +7,7 @@
 // fingers        index, middle, ring, pinky: 1 open, 0 closed, - does not matter
 // Only where needed:
 // needsMovement  holding the hand still is a mistake worth pointing out
+// upright        the fingers point up. Pointing them sideways is a mistake worth pointing out
 // twoHands       may also be signed with both hands
 // alsoSeenAs     other signs the model takes it for, although the learner did it right
 // repeat         the movement is done twice, but the recorded demo holds it once
@@ -60,7 +61,7 @@ export const WORDS = [
       he: 'יד פתוחה, האצבעות למעלה, והאגודל נוגע בסנטר.',
       en: 'Open hand, fingers up, thumb on your chin.',
     },
-    palm: [0.27, 0.49], fingers: '1111',
+    palm: [0.27, 0.49], fingers: '1111', upright: true,
   },
   {
     id: 'dad', en: 'DAD', he: 'אבא',
@@ -68,7 +69,7 @@ export const WORDS = [
       he: 'אותה יד פתוחה, אבל האגודל נוגע במצח.',
       en: 'The same open hand, but the thumb touches your forehead.',
     },
-    palm: [-0.3, -0.16], fingers: '1111',
+    palm: [-0.3, -0.16], fingers: '1111', upright: true,
   },
   {
     id: 'bye', en: 'BYE', he: 'ביי',

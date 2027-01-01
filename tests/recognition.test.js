@@ -112,6 +112,14 @@ test('a hand at the chin is told to go up for DAD', () => {
   assert.equal(advise(framesOf('mom'), wordOf('dad')), 'handLow');
 });
 
+test('a hand lying on its side is told to point up for MOM', () => {
+  const lying = demos.mom.map(pose => {
+    const [thumbX, thumbY] = pose[25 + 4]; // the thumb stays at the chin, and the hand turns around it
+    return pose.map(([x, y], i) => i < 25 ? [x, y] : [thumbX + (y - thumbY), thumbY - (x - thumbX)]);
+  });
+  assert.equal(advise(lying.map(pose => toFrame(asTracked(pose))), wordOf('mom')), 'fingersUp');
+});
+
 test('a two-handed sign does not pass for a one-handed word', () => {
   const frames = demos.mom.map(pose => {
     const tracked = asTracked(pose);
