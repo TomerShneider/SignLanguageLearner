@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ADVICE, advise } from '../advice.js';
 import { describe, poseAt } from '../figure.js';
-import { toFrame } from '../points.js';
-import { decide } from '../recognizer.js';
+import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
+import { Recognizer, decide } from '../recognizer.js';
 import { loadRecognizer, playFreely, practise, readJson } from '../tools/model.js';
 import { DARK, brightnessOf, fillHands, lostHands } from '../tracker.js';
 import { WORDS } from '../words.js';
@@ -49,6 +49,24 @@ for (const word of WORDS) {
     assert.equal(advise(decision.frames, word), null);
   });
 }
+
+test('the model gets a frame halfway between every two', async () => {
+  let sent;
+  const session = {
+    inputNames: ['inputs'],
+    outputNames: ['outputs'],
+    run: async ({ inputs }) => {
+      sent = inputs;
+      return { outputs: { data: labels.map(() => 0) } };
+    },
+  };
+  const frameAt = x => toFrame({ poseLandmarks: [{ x, y: 0, z: 0 }] });
+  await new Recognizer(session, labels, WORDS).score([frameAt(0.25), frameAt(0.75)]);
+  assert.deepEqual(sent.dims, [3, POINT_COUNT, 3]);
+  const noses = [0, 1, 2].map(i => sent.data[(i * POINT_COUNT + NOSE) * 3]);
+  assert.deepEqual(noses, [0.25, 0.5, 0.75]);
+  assert.ok(Number.isNaN(sent.data[(POINT_COUNT + RIGHT_HAND) * 3])); // no hand is made up
+});
 
 test('free mode says a word again only after the hand went down', async () => {
   const frames = framesOf('dad');

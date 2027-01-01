@@ -47,6 +47,12 @@ export function decide(scores, words, limits, frames) {
   return { word: sure && !twoHands ? best.word : null, guesses, twoHands };
 }
 
+// Phones manage only about 10 frames per second, which is too few for the model to follow a quick sign.
+// Adds a frame halfway between every two. A point that is missing in one of the two is missing there as well.
+function withFramesBetween(frames) {
+  return frames.flatMap((frame, i) => i === 0 ? [frame] : [frame.map((v, j) => (v + frames[i - 1][j]) / 2), frame]);
+}
+
 export class Recognizer {
   constructor(session, labels, words) {
     this.session = session;
@@ -79,7 +85,8 @@ export class Recognizer {
   }
 
   // Runs the model. Returns the probability of each of the 250 signs, as { sign: p }.
-  async score(frames) {
+  async score(seen) {
+    const frames = withFramesBetween(seen);
     const data = new Float32Array(frames.length * POINT_COUNT * 3);
     frames.forEach((frame, i) => data.set(frame, i * POINT_COUNT * 3));
     const input = new ort.Tensor('float32', data, [frames.length, POINT_COUNT, 3]);
