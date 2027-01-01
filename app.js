@@ -2,7 +2,7 @@
 import { advise } from './advice.js';
 import { Album, drawStill } from './album.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
-import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, openCamera, pictures } from './camera.js';
+import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, letSleep, openCamera, pictures } from './camera.js';
 import { Demo } from './character/demo.js';
 import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
@@ -13,8 +13,8 @@ import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
 const $ = id => document.getElementById(id);
+const camera = /** @type {HTMLVideoElement} */ ($('camera'));
 const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
-const LOOK_EVERY = 1000; // milliseconds, between attempts
 const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -129,6 +129,7 @@ async function attempt() {
   const run = running = {};
   const stopped = () => running !== run;
   const word = current;
+  keepAwake();
   hideGuesses();
 
   setStep('countdown');
@@ -303,19 +304,19 @@ async function startCamera() {
     return;
   }
 
-  const video = /** @type {HTMLVideoElement} */ ($('camera'));
   try {
+    keepAwake();
     showWelcome('waitingForCamera', ['oneMoment']);
-    await openCamera(video);
+    await openCamera(camera);
     if (!recognizer) await loadRecognition();
     cameraOn = true;
-    keepAwake(video);
     refresh();
     $(mode === 'practice' ? 'main' : 'mode').focus({ preventScroll: true }); // the button that had it is gone
-    await watch(video);
+    await watch();
   } catch (error) {
     console.error(error);
-    closeCamera(video);
+    closeCamera(camera);
+    letSleep();
     const wasOn = cameraOn;
     cameraOn = false;
     stop();
@@ -349,22 +350,25 @@ async function loadRecognition() {
   for (const url of Object.values(files)) URL.revokeObjectURL(url); // frees the memory
 }
 
-// Is the learner signing, or about to? Then every picture is tracked.
-function isFollowing() {
-  const lookingElsewhere = document.querySelector('dialog[open]') !== null;
-  return !lookingElsewhere && (mode === 'free' || step === 'countdown' || step === 'signing');
+// How long to wait before tracking another picture, in milliseconds. Tracking blocks the page for a moment, and everything
+// that moves with it. So it follows the learner only while signing, and looks now and then whether they can be seen well.
+function trackEvery() {
+  if (document.querySelector('dialog[open]')) return Infinity;
+  if (mode === 'free' || step === 'countdown' || step === 'signing') return 0;
+  return step === 'ready' || step === 'miss' ? 1000 : Infinity; // nothing to see during the celebration
 }
+const isFollowing = () => trackEvery() === 0;
 
-// Tracks the learner for as long as the camera is on. Tracking blocks the page for a moment, and everything that moves with it.
-// So between attempts it only looks now and then whether the learner can be seen well.
-async function watch(video) {
-  let lastLook = -Infinity;
-  for await (const picture of pictures(video)) {
+// Tracks the learner for as long as the camera is on.
+async function watch() {
+  let lastTracked = -Infinity;
+  for await (const picture of pictures(camera)) {
+    if (!isFollowing()) $('hand-lines').hidden = true; // the video goes on without them
     const time = performance.now();
-    if (!isFollowing() && time - lastLook < LOOK_EVERY) continue;
+    if (time - lastTracked < trackEvery()) continue;
     const tracked = await tracker.track(picture);
-    lastLook = performance.now();
-    drawHandLines($('hand-lines'), isFollowing() ? tracked : null);
+    lastTracked = performance.now();
+    if (isFollowing()) drawHandLines($('hand-lines'), tracked);
     if (!tracked) continue;
 
     const frame = toFrame(tracked);
@@ -439,7 +443,11 @@ fitToScreen();
 
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
-document.addEventListener('visibilitychange', () => keepAwake($('camera')));
+document.addEventListener('visibilitychange', () => {
+  if (!cameraOn || document.visibilityState !== 'visible') return;
+  keepAwake();
+  camera.play().catch(console.warn); // the phone may have paused it while another app was open
+});
 $('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
 $('open-album').onclick = () => {
   stop();

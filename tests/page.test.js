@@ -252,6 +252,43 @@ pageTest('the tracker rests between attempts, so that everything moves smoothly'
   assert.ok(await trackedIn(2000) <= 3);
 });
 
+pageTest('the character goes on from where it was when the word changes', {}, async page => {
+  const moved = await page.evaluate(async () => {
+    const { Demo } = await import(new URL('character/demo.js', location.href).href);
+    const { WORDS } = await import(new URL('words.js', location.href).href);
+    const demo = new Demo(document.createElement('canvas'));
+    demo.hidden = true; // it is drawn only here
+    demo.word = WORDS.find(word => word.id === 'hungry');
+    await demo.start();
+    demo.startTime = 0;
+    demo.draw(1500);
+    const old = demo.shown.pose;
+    demo.show(WORDS.find(word => word.id === 'dad'));
+    demo.draw(demo.startTime + 10);
+    return Math.max(...demo.shown.pose.map((point, i) => Math.hypot(point[0] - old[i][0], point[1] - old[i][1])));
+  });
+  assert.ok(moved < 0.05, `${moved} shoulder widths`);
+});
+
+pageTest('the screen stays on while the camera is on', {
+  prepare: page => page.addInitScript(() => {
+    Object.defineProperty(navigator, 'wakeLock', { value: {
+      request: async () => {
+        globalThis.screenKeptOn = true;
+        const lock = { released: false, release: () => { lock.released = true; globalThis.screenKeptOn = false; } };
+        return lock;
+      },
+    } });
+  }),
+}, async page => {
+  await startCamera(page);
+  assert.equal(await page.evaluate(() => globalThis.screenKeptOn), true);
+  await page.click('#main');
+  await page.evaluate(() => { globalThis.trackerCrashes = true; });
+  await see(page, '#status', 'הזיהוי נעצר');
+  assert.equal(await page.evaluate(() => globalThis.screenKeptOn), false);
+});
+
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
   await choose(page, 'שמח');

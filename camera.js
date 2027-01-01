@@ -28,16 +28,27 @@ export function closeCamera(video) {
   video.srcObject = null;
 }
 
-// A phone would turn its screen off, because nobody touches it during an attempt. Coming back from another app, it
-// forgets that, and may leave the video paused. Not every browser can do this, and the page works without it.
-export async function keepAwake(video) {
-  if (document.visibilityState !== 'visible' || !video.srcObject) return;
+// --- Keeping the screen on ---
+
+// A phone would turn its screen off, because nobody touches it during an attempt. Safari allows this only just after
+// a tap, and forgets it when the learner goes to another app, so ask again on every tap that starts something.
+let wakeLock = null;
+
+export async function keepAwake() {
+  if (wakeLock && !wakeLock.released) return;
   try {
-    await Promise.all([video.play(), navigator.wakeLock?.request('screen')]);
+    wakeLock = await navigator.wakeLock?.request('screen');
   } catch (error) {
     console.warn('The screen may turn off.', error);
   }
 }
+
+export function letSleep() {
+  wakeLock?.release();
+  wakeLock = null;
+}
+
+// --- Pictures ---
 
 // Goes through the camera's pictures as they come, each as a canvas with the centre square.
 // Ends with an error when the camera is unplugged or taken away.
@@ -69,8 +80,9 @@ const HAND_LINES = [
   [13, 17], [17, 18], [18, 19], [19, 20], [0, 17], // pinky
 ];
 
-// Shows the learner that the hands are seen. Without `tracked` it removes the lines.
+// Shows the learner that the hands are seen.
 export function drawHandLines(canvas, tracked) {
+  canvas.hidden = !tracked;
   canvas.width = canvas.height = SIZE; // also clears it
   const context = canvas.getContext('2d');
   context.strokeStyle = '#ffd02e';
