@@ -18,14 +18,17 @@ const wordOf = id => WORDS.find(word => word.id === id);
 
 // ONNX Runtime is a browser script that defines a global `ort`, so run it as one.
 globalThis.require = createRequire(import.meta.url);
-vm.runInThisContext(read('ort/ort.wasm.min.js').toString(), { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
+vm.runInThisContext(read('ort/ort.wasm.min.js').toString(), {
+  importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+});
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('ort/', root).href;
 ort.env.wasm.wasmBinary = read('ort/ort-wasm-simd-threaded.wasm');
 
 const demos = readJson('demos.json');
+const labels = readJson('labels.json');
 const session = await ort.InferenceSession.create(read('signs.onnx'), { executionProviders: ['wasm'] });
-const recognizer = new Recognizer(session, readJson('labels.json'), WORDS);
+const recognizer = new Recognizer(session, labels, WORDS);
 
 // A demo frame, in the form the tracker would return it. The demos hold no face, so an average one is put around the nose.
 const averageFace = readJson('tests/face.json');
@@ -67,6 +70,16 @@ async function test(name, check) {
   }
 }
 
+await test('every word is complete, and uses signs that the model knows', () => {
+  for (const word of WORDS) {
+    for (const sign of [word.id, ...(word.alsoSeenAs ?? [])]) assert.ok(labels.includes(sign), sign);
+    assert.ok(word.en && word.he && word.how, word.id);
+    assert.match(word.fingers, /^[01-]{4}$/, word.id);
+    assert.ok(word.palm[0] < word.palm[1], word.id);
+    assert.ok(demos[word.id], word.id);
+  }
+});
+
 for (const word of WORDS) {
   await test(`the ${word.en} demo is recognised, with nothing to fix`, async () => {
     const decision = await practise(demos[word.id].map(asTracked));
@@ -74,6 +87,28 @@ for (const word of WORDS) {
     assert.equal(advise(decision.frames, word), null);
   });
 }
+
+await test('free mode says a word once, even while the hand stays up', async () => {
+  const frames = demos.dad.map(asTracked);
+  const heldAtTheEnd = Array(20).fill(frames.at(-1));
+  const said = [];
+  recognizer.reset();
+  let time = 1000;
+  for (const tracked of [...frames, ...heldAtTheEnd]) {
+    const decision = await recognizer.push(tracked, time);
+    if (decision) said.push(decision.word.id);
+    time += 67;
+  }
+  assert.deepEqual(said, ['dad']);
+});
+
+await test('a cancelled attempt ends without a decision', async () => {
+  const attempt = recognizer.record(() => {});
+  await recognizer.push(asTracked(demos.mom[0]), 0);
+  recognizer.cancel();
+  assert.equal(await attempt, null);
+  assert.equal(recognizer.recording, false);
+});
 
 await test('a hand that is held still is told to move', () => {
   for (const id of ['please', 'happy', 'sleep']) {
@@ -93,7 +128,7 @@ await test('a two-handed sign does not pass for a one-handed word', () => {
     const tracked = asTracked(pose);
     return toFrame({ ...tracked, leftHandLandmarks: tracked.rightHandLandmarks });
   });
-  const scores = Object.fromEntries(readJson('labels.json').map(label => [label, label === 'mom' ? 1 : 0]));
+  const scores = Object.fromEntries(labels.map(label => [label, label === 'mom' ? 1 : 0]));
   const decision = decide(scores, WORDS, { p: 0.05, share: 0.5 }, frames);
   assert.equal(decision.twoHands, true);
   assert.equal(decision.word, null);
