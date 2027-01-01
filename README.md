@@ -97,7 +97,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 ## קרדיטים
 
 - מודל הזיהוי: hoyso48, מקום ראשון ב-Google Isolated Sign Language Recognition (MIT). פרטים ב-`LICENSE-NOTICE.txt`.
-- נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0).
+- נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0). בשתי הדגמות המעקב איבד אצבעות, ולכן הן תוקנו: "אמא" קוצרה, וב"מים" הורמו שלוש האצבעות. התיקון ב-`tools/build_demos.py`.
 - MediaPipe (Apache 2.0), מ-npm: `@mediapipe/holistic` 0.5.1675471629 ו-`@mediapipe/hands` 0.4.1675469240.
 - הגופן Rubik (SIL Open Font License), מ-npm: `@fontsource-variable/rubik` 6.0.1. הרישיון ב-`fonts/`.
 - ONNX Runtime (MIT), מ-npm: `onnxruntime-web` 1.31.1.

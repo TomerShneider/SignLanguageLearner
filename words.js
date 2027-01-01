@@ -40,7 +40,7 @@ export const WORDS = [
   {
     id: 'mom', en: 'MOM', he: 'אמא',
     how: 'יד פתוחה, האגודל נוגע בסנטר.',
-    palm: [0.27, 0.49], fingers: '1111',
+    palm: [0.27, 0.49], fingers: '1111', repeat: true,
   },
   {
     id: 'dad', en: 'DAD', he: 'אבא',
