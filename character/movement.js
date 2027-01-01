@@ -96,7 +96,7 @@ export function describe(frames) {
   return {
     headSize: Math.max(1, Math.min(1.25, headSize)),
     palmFacesUs: side < 0,
-    zoom: Math.min(1, LOWEST_SEEN / lowestHand(frames)),
+    zoom: LOWEST_SEEN / Math.max(LOWEST_SEEN, lowestHand(frames)),
     touching: fingertipOnFace(frames),
   };
 }

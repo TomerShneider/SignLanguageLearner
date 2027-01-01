@@ -180,7 +180,8 @@ test('a person lit in front of a black wall is not taken for a dark room', () =>
 test('the drawing has a complete pose at every moment', () => {
   for (const word of WORDS) {
     const frames = demos[word.id];
-    const { headSize } = describe(frames);
+    const { headSize, zoom } = describe(frames);
+    assert.ok(zoom > 0.5 && zoom <= 1, word.id);
     assert.ok(headSize >= 1 && headSize <= 1.25, word.id);
     for (let seconds = 0; seconds < 8; seconds += 0.03) {
       const pose = poseAt(frames, seconds, 11, word.repeat);

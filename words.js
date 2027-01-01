@@ -30,7 +30,7 @@ export const WORDS = [
       he: 'יד שטוחה, קצות האצבעות נוגעים בסנטר, והיד יורדת קדימה.',
       en: 'Flat hand, fingertips on your chin, then the hand comes down and forward.',
     },
-    palm: [0.5, 1.2], fingers: '1111', dictionary: 'thank-you',
+    palm: [0.5, 1.2], fingers: '1111', dictionary: 'thank-you', still: 0.2,
   },
   {
     id: 'please', en: 'PLEASE', he: 'בבקשה',
@@ -118,7 +118,7 @@ export const WORDS = [
       he: 'יד פתוחה מול הפנים יורדת למטה. האצבעות נשארות פתוחות עד הסוף, אחרת זה "לישון". אפשר גם בשתי ידיים.',
       en: 'Open hand in front of your face, moving down. Keep the fingers open, or it means “sleep”. Both hands work too.',
     },
-    palm: [0.2, 0.6], fingers: '1111', needsMovement: true, twoHands: true, mood: 'sad',
+    palm: [0.2, 0.6], fingers: '1111', needsMovement: true, twoHands: true, mood: 'sad', still: 0.8,
   },
   {
     id: 'home', en: 'HOME', he: 'בית',
@@ -126,7 +126,7 @@ export const WORDS = [
       he: 'קצות האצבעות צמודים לאגודל, נוגעים בלחי ליד הפה ואז שוב קרוב לאוזן.',
       en: 'Fingertips together with the thumb touch your cheek near the mouth, and then again near the ear.',
     },
-    palm: [0.13, 0.35], fingers: '----',
+    palm: [0.13, 0.35], fingers: '----', still: 0.2,
   },
   {
     id: 'sleep', en: 'SLEEP', he: 'לישון',
