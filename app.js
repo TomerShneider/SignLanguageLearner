@@ -96,7 +96,9 @@ function chooseWord(word) {
     $(`${place}-en`).textContent = word.en;
   }
   $('success-name').append('!');
-  document.body.style.setProperty('--letters', String(Math.max(...nameOf(word).split(' ').map(part => part.length))));
+  const parts = nameOf(word).split(' ').map(part => part.length);
+  document.body.style.setProperty('--letters', String(Math.max(...parts)));
+  document.body.style.setProperty('--all-letters', String(nameOf(word).length));
   $('how').textContent = howTo(word);
   $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
   refresh();

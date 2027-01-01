@@ -97,7 +97,7 @@ body:not([data-step=miss]) #missed { display: none; }
 [data-step=yes] #demo { transform: translate(calc(min(100vw, 520px) / 2 - 136px), calc(61px * var(--large) - 395px)) rotate(3deg) scale(var(--large)); }
 
 #success { position: absolute; inset: auto 24px 218px; text-align: center; }
-#success-name { font-size: min(104px, 560px / var(--letters)); font-weight: 600; line-height: 1; letter-spacing: -2px; }
+#success-name { font-size: min(104px, 560px / var(--all-letters)); white-space: nowrap; font-weight: 600; line-height: 1; letter-spacing: -2px; }
 #success .english { margin: 6px 0 8px; font-size: 26px; text-align: center; }
 
 #applause { position: absolute; inset: auto 0 -26px; display: flex; justify-content: center; height: 230px; }
@@ -226,7 +226,7 @@ summary { min-height: 44px; cursor: pointer; }
   body:not([data-view=welcome]) #demo { transform: translate(118px, calc(61px * var(--large) - 440px)) scale(var(--large)); }
   [data-step=yes] #camera-box { transform: none; opacity: 1; visibility: visible; }
   #success { inset: auto auto 284px 24px; width: 460px; }
-  #success-name { font-size: min(72px, 480px / var(--letters)); }
+  #success-name { font-size: min(72px, 560px / var(--all-letters)); }
   #applause { inset: auto auto 148px 24px; width: 460px; height: 128px; clip-path: inset(-60px 0 0); }
   body:not([data-step=yes]) #applause { transform: none; opacity: 0; } /* sliding down would cover the album */
 }
