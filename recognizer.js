@@ -18,6 +18,7 @@ export const MAX_SIGN = 3500;
 // Free mode, in milliseconds.
 const WINDOW = 3000;
 const CHECK_EVERY = 270;
+const JUST_NOW = 700; // a hand that is checked directly must be there now, or it would hide the word after it
 const HAND_LOST = 500;
 const HAND_RESTED = 1200; // longer than the hand may dip within a sign
 
@@ -179,9 +180,7 @@ export class Recognizer {
     if (time - this.lastCheck < CHECK_EVERY || this.recent.length < 8) return null;
     this.lastCheck = time;
 
-    const frames = this.recent.map(r => r.frame);
-    const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
-    this.checkOpenHand(decision, frames, (time - this.recent[0].time) / (frames.length - 1));
+    const decision = await this.judgeRecent();
     const { word } = decision;
     const confirmed = word !== null && word === this.candidate; // two checks in a row must agree
     this.candidate = word;
@@ -190,6 +189,16 @@ export class Recognizer {
     this.lastWord = word;
     this.recent = []; // the next word starts clean
     this.candidate = null;
+    return decision;
+  }
+
+  async judgeRecent() {
+    const frames = this.recent.map(r => r.frame);
+    const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
+    const frameTime = (this.recent.at(-1).time - this.recent[0].time) / (frames.length - 1);
+    this.checkOpenHand(decision, frames.slice(-Math.ceil(JUST_NOW / frameTime)), frameTime);
+    // A sign that is still held must not become a part of the next one.
+    if (decision.word === this.lastWord && decision.word?.openHandAtChin) this.recent = [];
     return decision;
   }
 }

@@ -128,6 +128,16 @@ test('MOM is accepted even when the model is not sure, but only when the learner
   assert.equal((await signAgain('drink')).word.id, 'drink');
 });
 
+test('free mode hears the word after MOM, even when the hand does not go down between them', async () => {
+  const held = Array(15).fill(framesOf('mom').at(-1));
+  for (const next of ['dad', 'bye', 'no']) {
+    const nextHeld = Array(25).fill(framesOf(next).at(-1));
+    const frames = [...framesOf('mom'), ...held, ...framesOf(next), ...nextHeld];
+    const said = await playFreely(recognizer, frames, FRAME_TIME);
+    assert.deepEqual(said.map(word => word.id), ['mom', next]);
+  }
+});
+
 test('a hand lying on its side is told to point up for MOM', () => {
   const lying = demos.mom.map(pose => {
     const [thumbX, thumbY] = pose[25 + 4]; // the thumb stays at the chin, and the hand turns around it

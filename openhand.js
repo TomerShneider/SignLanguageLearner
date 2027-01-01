@@ -9,7 +9,7 @@ const ON_CHIN = 0.25; // how far the thumb may be from the chin, in face heights
 const UP = 45; // degrees
 const STRAIGHT = 1.1; // the tip of a finger is this much further from the wrist than its middle joint
 const SPREAD = 1.3; // the fingertips are this much wider apart than the knuckles. In DRINK it is about 1.
-const LONG_ENOUGH = 450; // milliseconds without a break
+const LONG_ENOUGH = 300; // milliseconds without a break
 
 // Points within a hand.
 const WRIST = 0, THUMB_TIP = 4, INDEX_BASE = 5, INDEX_TIP = 8, PINKY_BASE = 17, PINKY_TIP = 20;
