@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { BIG_FILES } from '../download.js';
 import { serve } from '../tools/serve.js';
 
 let server, browser;
@@ -55,7 +56,7 @@ function pageTest(name, { prepare, realModels = false }, check) {
   });
 }
 
-const fails = path => page => page.route(`**/${path}`, route => route.fulfill({ status: 500 }));
+const fails = path => page => page.route(`**/${path}*`, route => route.fulfill({ status: 500 }));
 
 const see = (page, selector, text) => page.locator(selector).filter({ hasText: text, visible: true }).waitFor();
 
@@ -197,13 +198,37 @@ pageTest('the page fits a phone', {}, async page => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
 
+const isBig = request => BIG_FILES.some(file => request.url().endsWith(`${file.path}?${file.version}`));
+
+pageTest('the big files are downloaded only on the first visit', {}, async page => {
+  const downloaded = [];
+  page.on('request', request => { if (isBig(request)) downloaded.push(request.url()); });
+  await page.evaluate(async () => (await caches.open('big-files')).put('signs.onnx?old', new Response('old')));
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length);
+  await page.reload();
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length);
+  const kept = await page.evaluate(async () => (await (await caches.open('big-files')).keys()).length);
+  assert.equal(kept, BIG_FILES.length); // the old version is gone
+});
+
 // --- When something goes wrong ---
+
+pageTest('a download that gets stuck starts again by itself', {
+  prepare: page => page.route('**/signs.onnx*', () => {}, { times: 1 }), // never answers the first time
+}, async page => {
+  const downloaded = [];
+  page.on('request', request => { if (isBig(request)) downloaded.push(request.url()); });
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length + 1); // only the stuck file is downloaded again
+});
 
 const blocked = name => page => page.addInitScript(property => {
   Object.defineProperty(window, property, { get() { throw new DOMException('blocked', 'SecurityError'); } });
 }, name);
 
-for (const storage of ['localStorage', 'indexedDB']) {
+for (const storage of ['localStorage', 'indexedDB', 'caches']) {
   pageTest(`practice works when the browser blocks ${storage}`, { prepare: blocked(storage) }, async page => {
     await startCamera(page);
     await page.click('#practice');
@@ -226,7 +251,7 @@ for (const file of ['signs.onnx', 'labels.json']) {
   pageTest(`a failed download of ${file} can be tried again`, { prepare: fails(file) }, async page => {
     await page.click('#start');
     await see(page, '#status', 'הטעינה נכשלה');
-    await page.unroute(`**/${file}`);
+    await page.unroute(`**/${file}*`);
     await reload(page);
     await startCamera(page);
   });
@@ -284,7 +309,7 @@ pageTest('a library that failed to load works after loading the page again', {
 }, async page => {
   await page.click('#start');
   await see(page, '#status', 'הטעינה נכשלה');
-  await page.unroute('**/ort/ort-wasm-simd-threaded.mjs');
+  await page.unroute('**/ort/ort-wasm-simd-threaded.mjs*');
   await reload(page);
   await startCamera(page);
 });

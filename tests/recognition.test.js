@@ -1,7 +1,10 @@
 // Feeds every demo to the real model, so the demos, the words and the recognition cannot drift apart unnoticed.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { ADVICE, advise } from '../advice.js';
+import { BIG_FILES } from '../download.js';
 import { describe, poseAt } from '../figure.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
 import { Recognizer, decide } from '../recognizer.js';
@@ -39,6 +42,14 @@ test('every word is complete, and uses signs that the model knows', () => {
     assert.match(word.fingers, /^[01-]{4}$/, word.id);
     assert.ok(word.palm[0] < word.palm[1], word.id);
     assert.ok(demos[word.id], word.id);
+  }
+});
+
+test('the sizes and versions of the big files are right', async () => {
+  for (const { path, size, version } of BIG_FILES) {
+    const content = await fs.readFile(new URL(`../${path}`, import.meta.url));
+    const hash = createHash('sha256').update(content).digest('hex').slice(0, 8);
+    assert.deepEqual({ size, version }, { size: content.length, version: hash }, path);
   }
 });
 

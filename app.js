@@ -3,7 +3,7 @@ import { advise } from './advice.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
 import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
 import { Demo } from './demo.js';
-import { download, fetchJson } from './download.js';
+import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
 import { MAX_SIGN, Recognizer } from './recognizer.js';
 import { Tracker } from './tracker.js';
@@ -246,18 +246,6 @@ function reportAttempts(error) {
 
 // --- Turning the camera on ---
 
-// The recognition model, and everything MediaPipe needs that is too big to load unnoticed.
-const BIG_FILES = [
-  'signs.onnx',
-  'ort/ort-wasm-simd-threaded.wasm',
-  'mp/holistic_solution_simd_wasm_bin.wasm',
-  'mp/holistic_solution_packed_assets.data',
-  'mp/pose_landmark_full.tflite',
-  'mp/hands_solution_simd_wasm_bin.wasm',
-  'mp/hands_solution_packed_assets.data',
-  'mp/hand_landmark_full.tflite',
-];
-
 const showStatus = text => { $('status').textContent = text; };
 
 async function startCamera() {
@@ -300,7 +288,9 @@ async function startCamera() {
 }
 
 async function loadRecognition() {
-  const files = await download(BIG_FILES, (done, total) => showStatus(`טוען קבצים… ${done} מתוך ${total}`));
+  const files = await loadBigFiles(part => {
+    showStatus(`טוען את הזיהוי… ${Math.floor(part * 100)}%. בפעם הראשונה זה לוקח זמן, כדאי ב-Wi-Fi.`);
+  });
   showStatus('מפעיל את הזיהוי…');
 
   ort.env.wasm.numThreads = 1; // more threads need HTTP headers that GitHub Pages cannot send
