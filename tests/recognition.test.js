@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { ADVICE, advise } from '../advice.js';
 import { BIG_FILES } from '../download.js';
-import { describe, poseAt } from '../figure.js';
+import { describe, poseAt } from '../character/movement.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
 import { Recognizer, decide } from '../recognizer.js';
 import { loadRecognizer, playFreely, practise, readJson } from '../tools/model.js';

@@ -1,6 +1,7 @@
 // Plays the demo of a word on a canvas, over and over.
-import { fetchJson } from './download.js';
-import { describe, draw, poseAt } from './figure.js';
+import { fetchJson } from '../download.js';
+import { draw } from './figure.js';
+import { describe, poseAt } from './movement.js';
 
 // In recorded frames per second.
 const NORMAL_SPEED = 11;
@@ -10,14 +11,15 @@ export class Demo {
   constructor(canvas) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
-    this.recordings = null; // word id -> frames
+    this.recordings = null; // word id -> its frames, and what describe() found in them
     this.word = null;
     this.slow = false;
     this.startTime = 0;
   }
 
   async start() {
-    this.recordings = await fetchJson('demos.json');
+    const demos = await fetchJson('demos.json');
+    this.recordings = new Map(Object.entries(demos).map(([id, frames]) => [id, { frames, traits: describe(frames) }]));
     new ResizeObserver(() => this.fitToScreen()).observe(this.canvas);
     requestAnimationFrame(now => this.drawFrame(now));
   }
@@ -45,10 +47,13 @@ export class Demo {
   }
 
   drawFrame(now) {
-    const frames = this.recordings[this.word.id];
+    const { frames, traits } = this.recordings.get(this.word.id);
     const seconds = (now - this.startTime) / 1000;
     const pose = poseAt(frames, seconds, this.slow ? SLOW_SPEED : NORMAL_SPEED, this.word.repeat);
-    draw(this.context, this.canvas.clientWidth, this.canvas.clientHeight, pose, describe(frames));
+    draw(this.context, this.canvas.clientWidth, this.canvas.clientHeight, pose, traits, {
+      mood: this.word.mood,
+      colourFingertips: true,
+    });
     requestAnimationFrame(next => this.drawFrame(next));
   }
 }

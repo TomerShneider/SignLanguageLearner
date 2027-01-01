@@ -9,6 +9,7 @@
 // twoHands       may also be signed with both hands
 // alsoSeenAs     other signs the model takes it for, although the learner did it right
 // repeat         the movement is done twice, but the recorded demo holds it once
+// mood           the character's expression, when it is not calm: see character/head.js
 // dictionary     the word's address on signasl.org, when it differs from the id
 export const WORDS = [
   {
@@ -24,7 +25,7 @@ export const WORDS = [
   {
     id: 'please', en: 'PLEASE', he: 'בבקשה',
     how: 'כף יד פתוחה על החזה, בתנועה סיבובית.',
-    palm: [0.82, 0.97], fingers: '1111', needsMovement: true,
+    palm: [0.82, 0.97], fingers: '1111', needsMovement: true, mood: 'wish',
   },
   {
     id: 'yes', en: 'YES', he: 'כן',
@@ -34,7 +35,7 @@ export const WORDS = [
   {
     id: 'no', en: 'NO', he: 'לא',
     how: 'האצבע המורה והאמה נסגרות יחד על האגודל.',
-    palm: [0.31, 0.88], fingers: '--00',
+    palm: [0.31, 0.88], fingers: '--00', mood: 'firm',
   },
   {
     id: 'mom', en: 'MOM', he: 'אמא',
@@ -64,17 +65,17 @@ export const WORDS = [
   {
     id: 'hungry', en: 'HUNGRY', he: 'רעב',
     how: 'היד בצורת C, יורדת פעם אחת מהחזה אל הבטן.',
-    palm: [0.76, 1.54], fingers: '----', needsMovement: true,
+    palm: [0.76, 1.54], fingers: '----', needsMovement: true, mood: 'wish',
   },
   {
     id: 'happy', en: 'HAPPY', he: 'שמח',
     how: 'כף היד מלטפת את החזה כלפי מעלה, פעמיים.',
-    palm: [0.66, 1.01], fingers: '1111', needsMovement: true, twoHands: true,
+    palm: [0.66, 1.01], fingers: '1111', needsMovement: true, twoHands: true, mood: 'joy',
   },
   {
     id: 'sad', en: 'SAD', he: 'עצוב',
     how: 'יד פתוחה מול הפנים יורדת למטה. האצבעות נשארות פתוחות עד הסוף, אחרת זה "לישון". אפשר גם בשתי ידיים.',
-    palm: [0.2, 0.6], fingers: '1111', needsMovement: true, twoHands: true,
+    palm: [0.2, 0.6], fingers: '1111', needsMovement: true, twoHands: true, mood: 'sad',
   },
   {
     id: 'home', en: 'HOME', he: 'בית',
@@ -84,6 +85,6 @@ export const WORDS = [
   {
     id: 'sleep', en: 'SLEEP', he: 'לישון',
     how: 'יד פתוחה מול הפנים יורדת אל הסנטר, והאצבעות נסגרות אל האגודל. עוצמים עיניים.',
-    palm: [0.13, 0.65], fingers: '----', needsMovement: true, alsoSeenAs: ['sleepy', 'nap'],
+    palm: [0.13, 0.65], fingers: '----', needsMovement: true, alsoSeenAs: ['sleepy', 'nap'], mood: 'asleep',
   },
 ];

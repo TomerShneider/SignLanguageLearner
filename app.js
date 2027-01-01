@@ -2,7 +2,7 @@
 import { advise } from './advice.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
 import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
-import { Demo } from './demo.js';
+import { Demo } from './character/demo.js';
 import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
 import { MAX_SIGN, Recognizer } from './recognizer.js';
