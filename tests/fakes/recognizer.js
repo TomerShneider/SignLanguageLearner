@@ -32,7 +32,7 @@ export class Recognizer {
     return this.finish !== null;
   }
 
-  record(onStart) {
+  record(asked, onStart) {
     onStart();
     return new Promise(finish => { this.finish = finish; });
   }

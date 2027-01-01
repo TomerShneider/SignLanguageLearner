@@ -140,7 +140,7 @@ async function attempt() {
 
   setStep('signing');
   announce(text('signNow'));
-  const decision = await recognizer.record(() => $('time-left').classList.add('running'));
+  const decision = await recognizer.record(word, () => $('time-left').classList.add('running'));
   $('time-left').classList.remove('running');
   if (stopped()) return;
   running = null;

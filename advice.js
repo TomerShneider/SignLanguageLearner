@@ -1,6 +1,6 @@
 // After a miss: what is the clearest thing the learner should fix?
 // The measurements are compared with those of people who sign correctly (palm and fingers in words.js).
-import { LEFT_HAND, NOSE, RIGHT_HAND, distance, isRaised, shoulderWidth, x, y } from './points.js';
+import { LEFT_HAND, NOSE, RIGHT_HAND, distance, isRaised, shoulderWidth, steepness, x, y } from './points.js';
 
 // Points within a hand.
 const WRIST = 0;
@@ -53,13 +53,6 @@ function bodyScale(frame) {
   const FOREHEAD = 10, CHIN = 152;
   const faceHeight = distance(frame, FOREHEAD, CHIN) || 0;
   return Math.max(shoulderWidth(frame), faceHeight * 1.7);
-}
-
-// The direction of the palm in degrees: 90 when the fingers point straight up, 0 when they point sideways.
-function steepness(frame, hand) {
-  const MIDDLE_BASE = hand + 9;
-  const up = y(frame, hand + WRIST) - y(frame, MIDDLE_BASE);
-  return Math.atan2(up, Math.abs(x(frame, MIDDLE_BASE) - x(frame, hand + WRIST))) * 180 / Math.PI;
 }
 
 // How many fingers were clearly open when they should be closed, or the other way round.

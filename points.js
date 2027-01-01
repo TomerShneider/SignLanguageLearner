@@ -43,3 +43,9 @@ export function isRaised(frame, point) {
   const belly = shoulderHeight + shoulderWidth(frame) * 1.15;
   return y(frame, point) < Math.min(0.98, belly);
 }
+
+// The direction of the palm in degrees: 90 when the fingers point straight up, 0 when they point sideways.
+export function steepness(frame, hand) {
+  const knuckle = hand + 9; // of the middle finger. The hand's first point is the wrist.
+  return Math.atan2(y(frame, hand) - y(frame, knuckle), Math.abs(x(frame, knuckle) - x(frame, hand))) * 180 / Math.PI;
+}

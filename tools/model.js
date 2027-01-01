@@ -24,9 +24,9 @@ export async function loadRecognizer() {
 }
 
 // Plays frames to practice mode as the camera would, then an empty picture until it decides.
-export async function practise(recognizer, frames, frameTime) {
+export async function practise(recognizer, asked, frames, frameTime) {
   const empty = emptyFrame();
-  const decision = recognizer.record(() => {});
+  const decision = recognizer.record(asked, () => {});
   for (let i = 0; recognizer.recording; i++) await recognizer.push(frames[i] ?? empty, i * frameTime);
   return decision;
 }

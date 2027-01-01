@@ -8,6 +8,7 @@
 // Only where needed:
 // needsMovement  holding the hand still is a mistake worth pointing out
 // upright        the fingers point up. Pointing them sideways is a mistake worth pointing out
+// openHandAtChin checked directly too, because the model misses some hands that are right: see openhand.js
 // twoHands       may also be signed with both hands
 // alsoSeenAs     other signs the model takes it for, although the learner did it right
 // repeat         the movement is done twice, but the recorded demo holds it once
@@ -58,10 +59,10 @@ export const WORDS = [
   {
     id: 'mom', en: 'MOM', he: 'אמא',
     how: {
-      he: 'יד פתוחה, האצבעות למעלה, והאגודל נוגע בסנטר.',
-      en: 'Open hand, fingers up, thumb on your chin.',
+      he: 'יד פתוחה, אצבעות פרושות למעלה, והאגודל נוגע בסנטר.',
+      en: 'Open hand, fingers up and spread, thumb on your chin.',
     },
-    palm: [0.27, 0.49], fingers: '1111', upright: true,
+    palm: [0.27, 0.49], fingers: '1111', upright: true, openHandAtChin: true,
   },
   {
     id: 'dad', en: 'DAD', he: 'אבא',

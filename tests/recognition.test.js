@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { advise } from '../advice.js';
 import { BIG_FILES } from '../download.js';
 import { describe, poseAt } from '../character/movement.js';
+import { holdsOpenHandAtChin } from '../openhand.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
 import { Recognizer, decide } from '../recognizer.js';
 import { loadRecognizer, playFreely, practise, readJson } from '../tools/model.js';
@@ -55,7 +56,7 @@ test('the sizes and versions of the big files are right', async () => {
 
 for (const word of WORDS) {
   test(`the ${word.en} demo is recognised, with nothing to fix`, async () => {
-    const decision = await practise(recognizer, framesOf(word.id), FRAME_TIME);
+    const decision = await practise(recognizer, word, framesOf(word.id), FRAME_TIME);
     assert.equal(decision.word?.id, word.id);
     assert.equal(advise(decision.frames, word), null);
   });
@@ -88,7 +89,7 @@ test('free mode says a word again only after the hand went down', async () => {
 });
 
 test('a cancelled attempt ends without a decision', async () => {
-  const attempt = recognizer.record(() => {});
+  const attempt = recognizer.record(null, () => {});
   await recognizer.push(framesOf('mom')[0], 0);
   recognizer.cancel();
   assert.equal(await attempt, null);
@@ -96,7 +97,7 @@ test('a cancelled attempt ends without a decision', async () => {
 });
 
 test('without anyone in view there is no word', async () => {
-  const decision = await practise(recognizer, [], FRAME_TIME);
+  const decision = await practise(recognizer, null, [], FRAME_TIME);
   assert.equal(decision.noHand, true);
 });
 
@@ -110,6 +111,21 @@ test('a hand that is held still is told to move', () => {
 
 test('a hand at the chin is told to go up for DAD', () => {
   assert.equal(advise(framesOf('mom'), wordOf('dad')), 'handLow');
+});
+
+test('only MOM is an open hand at the chin', () => {
+  for (const word of WORDS) {
+    const held = Array(20).fill(framesOf(word.id).at(-1));
+    assert.equal(holdsOpenHandAtChin([...framesOf(word.id), ...held], FRAME_TIME), word.id === 'mom', word.id);
+  }
+});
+
+test('MOM is accepted even when the model is not sure, but only when the learner was asked for it', async () => {
+  const unsure = new Recognizer(null, labels, WORDS);
+  unsure.score = async () => Object.fromEntries(labels.map(label => [label, label === 'drink' ? 0.9 : 0.0001]));
+  const signAgain = asked => practise(unsure, wordOf(asked), framesOf('mom'), FRAME_TIME);
+  assert.equal((await signAgain('mom')).word.id, 'mom');
+  assert.equal((await signAgain('drink')).word.id, 'drink');
 });
 
 test('a hand lying on its side is told to point up for MOM', () => {

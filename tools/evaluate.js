@@ -29,10 +29,11 @@ async function evaluate(recognizer, attempts) {
   for (const attempt of attempts) {
     const frames = decodeFrames(attempt);
     const frameTime = 1000 / attempt.fps;
-    const decision = await practise(recognizer, frames, frameTime);
+    const asked = WORDS.find(word => word.id === attempt.asked) ?? null; // null: a sign that is not taught
+    const decision = await practise(recognizer, asked, frames, frameTime);
     results.push({
       name: attempt.name ?? attempt.asked,
-      asked: WORDS.find(word => word.id === attempt.asked) ?? null, // null: a sign that is not taught
+      asked,
       practice: decision.word,
       decision,
       free: await playFreely(recognizer, frames, frameTime),
