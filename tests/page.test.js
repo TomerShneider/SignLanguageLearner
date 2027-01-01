@@ -296,6 +296,8 @@ pageTest('space starts and stops an attempt, except on a button', {}, async page
   await page.focus('[data-setting="slow"]');
   await page.keyboard.press('Space');
   assert.equal(await page.isChecked('[data-setting="slow"]'), true);
+  await leaveButtons();
+  await page.keyboard.press('Space'); // nothing starts behind the open page
   await page.keyboard.press('Escape');
   await see(page, '#main', 'אני מוכן');
 });

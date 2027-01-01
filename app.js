@@ -167,12 +167,21 @@ async function collect() {
   if (step === 'collecting') chooseWord(nextWord()); // unless the learner pressed something meanwhile
 }
 
+// Where an element is on the screen of the lesson when nothing is moving, even if it is moving now.
+function placeOf(element) {
+  const place = { left: 0, top: 0 };
+  for (let part = element; part !== $('demo').offsetParent; part = part.offsetParent) {
+    place.left += part.offsetLeft;
+    place.top += part.offsetTop;
+  }
+  return place;
+}
+
 async function flyToAlbum() {
   const SIZE = 0.2; // at the end of the flight
-  const screen = $('demo').offsetParent.getBoundingClientRect();
-  const goal = $('open-album').getBoundingClientRect();
-  const right = goal.left + goal.width / 2 - screen.left - $('demo').offsetWidth / 2;
-  const down = goal.bottom - screen.bottom; // the character is placed by its feet
+  const goal = placeOf($('open-album'));
+  const right = goal.left + $('open-album').offsetWidth / 2 - $('demo').offsetWidth / 2;
+  const down = goal.top + $('open-album').offsetHeight - $('demo').offsetParent.clientHeight; // it is placed by its feet
   const flight = $('demo').animate([
     { transform: getComputedStyle($('demo')).transform },
     { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 1, offset: 0.85 },
@@ -240,7 +249,7 @@ async function keepAttempt(word, decision) {
 
 async function refreshAttempts() {
   const count = await countAttempts();
-  $('attempts').hidden = count === 0 || !settings.developer;
+  $('attempts').hidden = count === 0; // also after developer mode was turned off, so that they can be deleted
   $('attempts-count').textContent = text('attempts', count);
 }
 
@@ -415,7 +424,8 @@ $('clear-attempts').onclick = () => {
 // Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);
-  if (event.code !== 'Space' || target.closest('button, a, dialog') || !$('main').checkVisibility()) return;
+  const usedElsewhere = target.closest('button, a') || document.querySelector('dialog[open]');
+  if (event.code !== 'Space' || usedElsewhere || !$('main').checkVisibility()) return;
   event.preventDefault();
   if (!event.repeat) $(running ? 'second' : 'main').click();
 });
