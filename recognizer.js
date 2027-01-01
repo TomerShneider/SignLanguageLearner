@@ -18,7 +18,7 @@ export const MAX_SIGN = 3500;
 const WINDOW = 3000;
 const CHECK_EVERY = 270;
 const HAND_LOST = 500;
-const SAME_WORD_PAUSE = 2500;
+const HAND_RESTED = 1200; // longer than the hand may dip within a sign
 
 const handVisible = frame => wasFound(frame, LEFT_HAND) || wasFound(frame, RIGHT_HAND);
 const handRaised = frame => isRaised(frame, LEFT_HAND) || isRaised(frame, RIGHT_HAND);
@@ -62,8 +62,8 @@ export class Recognizer {
     this.lastHand = 0;
     this.lastCheck = 0;
     this.candidate = null; // the word found by the previous check
-    this.lastWord = null;
-    this.lastWordTime = 0;
+    this.lastWord = null; // not said again until the hand goes down
+    this.lastRaised = 0;
   }
 
   get recording() {
@@ -153,6 +153,9 @@ export class Recognizer {
       this.candidate = this.lastWord = null;
       return null;
     }
+    if (handRaised(frame)) this.lastRaised = time;
+    if (time - this.lastRaised > HAND_RESTED) this.lastWord = null;
+
     this.recent.push({ time, frame });
     this.recent = this.recent.filter(r => time - r.time <= WINDOW);
     if (time - this.lastCheck < CHECK_EVERY || this.recent.length < 8) return null;
@@ -162,12 +165,10 @@ export class Recognizer {
     const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
     const { word } = decision;
     const confirmed = word !== null && word === this.candidate; // two checks in a row must agree
-    const justSaid = word === this.lastWord && time - this.lastWordTime <= SAME_WORD_PAUSE;
     this.candidate = word;
-    if (!confirmed || justSaid) return null;
+    if (!confirmed || word === this.lastWord) return null;
 
     this.lastWord = word;
-    this.lastWordTime = time;
     this.recent = []; // the next word starts clean
     this.candidate = null;
     return decision;

@@ -50,11 +50,12 @@ for (const word of WORDS) {
   });
 }
 
-test('free mode says a word once, even while the hand stays up', async () => {
+test('free mode says a word again only after the hand went down', async () => {
   const frames = framesOf('dad');
-  const held = Array(20).fill(frames.at(-1));
-  const said = await playFreely(recognizer, [...frames, ...held], 67);
-  assert.deepEqual(said.map(word => word.id), ['dad']);
+  const held = Array(150).fill(frames.at(-1)); // 10 seconds
+  const resting = Array(25).fill(toFrame({ ...asTracked(demos.dad[0]), rightHandLandmarks: undefined }));
+  const said = await playFreely(recognizer, [...frames, ...held, ...resting, ...frames, ...held], 67);
+  assert.deepEqual(said.map(word => word.id), ['dad', 'dad']);
 });
 
 test('a cancelled attempt ends without a decision', async () => {
