@@ -27,5 +27,5 @@ Upstream data attribution: the model was trained on the Google Isolated Sign
 Language Recognition dataset (asl-signs), released by Google under
 CC-BY 4.0 — https://www.kaggle.com/competitions/asl-signs
 
-MediaPipe components (gesture_recognizer.task, holistic assets) are
+The MediaPipe files in mp/ are
 Copyright Google LLC, Apache License 2.0 — http://www.apache.org/licenses/LICENSE-2.0
