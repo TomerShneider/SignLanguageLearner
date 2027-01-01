@@ -53,9 +53,12 @@ function setStep(newStep) {
   step = newStep;
   document.body.dataset.step = step;
   const { main, second } = STEPS[step];
+  const hadFocus = [$('main'), $('second')].includes(/** @type {HTMLElement} */ (document.activeElement));
   setButton($('main'), main);
   setButton($('second'), second);
   $('second').hidden = !second;
+  if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
+  if (step === 'ready' || step === 'yes') $('how').textContent = howTo(current); // no longer what there was to fix
   demo.setDetail(step === 'yes' ? 3 : 2);
   demo.busy = step === 'signing';
 }
@@ -94,8 +97,8 @@ function refresh() {
 
 // Shows a word and waits until the learner is ready.
 function chooseWord(word) {
-  stop();
   current = word;
+  stop();
   for (const place of ['word', 'success']) {
     $(`${place}-name`).textContent = nameOf(word);
     $(`${place}-en`).textContent = word.en;
@@ -104,15 +107,14 @@ function chooseWord(word) {
   const parts = nameOf(word).split(' ').map(part => part.length);
   document.body.style.setProperty('--letters', String(Math.max(...parts)));
   document.body.style.setProperty('--all-letters', String(nameOf(word).length));
-  $('how').textContent = howTo(word);
   $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
   refresh();
 }
 
-// The next word in the list that was not learned yet, or simply the next one when all were.
+// The next word in the list that was not learned yet, or simply the next one when all the others were.
 function nextWord() {
   const start = WORDS.indexOf(current) + 1;
-  const following = [...WORDS.slice(start), ...WORDS.slice(0, start)];
+  const following = [...WORDS.slice(start), ...WORDS.slice(0, start)].filter(word => word !== current);
   return following.find(word => !album.has(word)) ?? following[0];
 }
 
@@ -232,18 +234,17 @@ function hideGuesses() {
 
 // --- Free mode ---
 
-const SAID_SHOWN = 3; // how many of the last words
-
 function showSaid() {
   $('how-to-speak').hidden = said.length > 0;
   $('clear-said').hidden = said.length === 0;
-  $('said-words').replaceChildren(...said.slice(-SAID_SHOWN).map(word => {
+  $('said-words').replaceChildren(...said.map(word => {
     const item = document.createElement('div');
     item.innerHTML = `<canvas width="290" height="320"></canvas>
       <b>${nameOf(word)}</b><span class="english" lang="en">${word.en}</span>`;
     if (demo.recordings) drawStill(item.querySelector('canvas'), word, demo.recordings, look());
     return item;
   }));
+  $('said-words').lastElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function sayWord(decision) {
@@ -357,6 +358,7 @@ async function watch(video) {
     const frame = toFrame(tracked);
     showQuality(judgePicture(frame, tracker.brightness));
     if (mode === 'practice' && !recognizer.recording) continue;
+    if (document.querySelector('dialog[open]')) continue; // the learner is looking at another page
     const decision = await recognizer.push(frame, time);
     if (decision && mode === 'free') sayWord(decision); // the mode may have changed while the model was running
   }

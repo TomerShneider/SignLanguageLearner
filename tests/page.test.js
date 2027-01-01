@@ -125,7 +125,24 @@ pageTest('a miss is explained, and the learner chooses how to go on', {}, async 
   await see(page, '#word-en', 'DAD');
   await page.click('#second:has-text("מילה אחרת")');
   await see(page, '#word-en', 'BYE');
-  await see(page, '#how', 'האצבעות מתקפלות'); // not the explanation of the miss
+  await attempt(page, null, { noHand: true, guesses: [] });
+  await see(page, '#how', 'תתרחק');
+  await page.click('#open-settings');
+  await page.click('#close-settings');
+  await see(page, '#how', 'האצבעות מתקפלות'); // not what there was to fix any more
+});
+
+pageTest('another word is never the same word', {
+  prepare: page => page.addInitScript(() => {
+    const ids = 'hello thankyou please no mom dad bye drink water hungry happy sad home sleep'.split(' '); // all but YES
+    localStorage.setItem('signs-done', JSON.stringify(ids));
+  }),
+}, async page => {
+  await startCamera(page);
+  await see(page, '#word-name', 'כן');
+  await attempt(page, 'mom');
+  await page.click('#second:has-text("מילה אחרת")');
+  await see(page, '#word-name', 'לא');
 });
 
 pageTest('an attempt can be stopped, and choosing another word stops it too', {}, async page => {
@@ -242,6 +259,15 @@ pageTest('a word from free mode does not show up in practice', {}, async page =>
   assert.equal(await page.textContent('#announcement'), '');
 });
 
+pageTest('free mode does not listen behind another page', {}, async page => {
+  await startCamera(page);
+  await page.click('#mode');
+  await page.click('#open-settings');
+  await page.evaluate(() => globalThis.sayNext('mom'));
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#said-words b').count(), 0);
+});
+
 pageTest('free mode collects the words', {}, async page => {
   await startCamera(page);
   await page.click('#mode');
@@ -292,6 +318,13 @@ pageTest('space starts and stops an attempt, except on a button', {}, async page
   await see(page, '#second', 'לעצור');
   await page.keyboard.press('Space');
   await see(page, '#main', 'אני מוכן');
+
+  await page.focus('#main'); // from the keyboard, the same key starts and stops
+  await page.keyboard.press('Space');
+  await see(page, '#second', 'לעצור');
+  await page.keyboard.press('Space');
+  await see(page, '#main', 'אני מוכן');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
 
   await page.click('#open-settings');
   await page.focus('[data-setting="slow"]');

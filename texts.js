@@ -138,7 +138,7 @@ export const TEXTS = {
     stop: 'Stop',
     next: 'Next',
     again: 'Again',
-    anotherWord: 'Another',
+    anotherWord: 'Another word',
     wellDone: 'Just like that. The sticker is yours.',
     almost: 'Almost.',
     lookedLike: word => `Almost. That looked like “${word}”.`,
