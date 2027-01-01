@@ -58,7 +58,8 @@ def brighten_if_dark(image):
     if brightness >= 70:
         return image
     factor = min(5, 150 / max(1, brightness))
-    return cv2.GaussianBlur(np.clip(image * factor, 0, 255).astype(np.uint8), (5, 5), 0)
+    small = cv2.resize(image, (SIZE // 2, SIZE // 2), interpolation=cv2.INTER_AREA)
+    return cv2.resize(np.clip(small * factor, 0, 255).astype(np.uint8), (SIZE, SIZE))
 
 
 def track(image, holistic, hand_finder):

@@ -71,6 +71,7 @@ export class Tracker {
     this.picturesSeen = 0;
     this.thumbnail = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     this.thumbnail.canvas.width = this.thumbnail.canvas.height = THUMBNAIL_SIZE;
+    this.small = document.createElement('canvas').getContext('2d');
     this.brightened = document.createElement('canvas').getContext('2d');
   }
 
@@ -95,14 +96,21 @@ export class Tracker {
     return brightnessOf(data);
   }
 
-  // Brightening alone also lifts the noise, which confuses the tracker. The slight blur removes it.
-  // Safari ignores `filter` and gets the picture as it is.
+  // Brightening alone also lifts the noise, which confuses the tracker. Halving the size first averages it out.
+  // A canvas `filter` would be simpler, but Safari ignores it.
   brighten(canvas) {
-    const factor = Math.min(5, WELL_LIT / Math.max(1, this.brightness));
-    this.brightened.canvas.width = canvas.width;
-    this.brightened.canvas.height = canvas.height;
-    this.brightened.filter = `brightness(${factor}) blur(1.1px)`;
-    this.brightened.drawImage(canvas, 0, 0);
+    const { small, brightened } = this;
+    const width = small.canvas.width = canvas.width / 2;
+    const height = small.canvas.height = canvas.height / 2;
+    small.drawImage(canvas, 0, 0, width, height);
+
+    brightened.canvas.width = canvas.width;
+    brightened.canvas.height = canvas.height;
+    brightened.globalCompositeOperation = 'lighter'; // adds to what was already drawn
+    for (let left = Math.min(5, WELL_LIT / Math.max(1, this.brightness)); left > 0; left--) {
+      brightened.globalAlpha = Math.min(1, left);
+      brightened.drawImage(small.canvas, 0, 0, canvas.width, canvas.height);
+    }
     return this.brightened.canvas;
   }
 }
