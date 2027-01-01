@@ -8,6 +8,7 @@ import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
 import { MAX_SIGN, Recognizer } from './recognizer.js';
 import { changeSetting, settings } from './settings.js';
+import { howTo, nameOf, text, translatePage } from './texts.js';
 import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
@@ -18,7 +19,7 @@ const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let mode = 'practice'; // or 'free'
-let current;
+let current; // the word being practised
 let said = []; // the words recognised in free mode
 let cameraOn = false;
 let tracker = null; // these two are loaded when the camera is first turned on
@@ -35,12 +36,12 @@ const album = new Album($('stickers'), WORDS, word => {
 
 // The step of an attempt decides what the two buttons at the bottom say and do. style.css moves the rest.
 const STEPS = {
-  ready: { main: ['אני מוכן', () => attempt()] },
-  countdown: { main: ['מתכוננים…'], second: ['לעצור', () => stop()] },
-  signing: { main: ['עכשיו, תסמן'], second: ['לעצור', () => stop()] },
-  yes: { main: ['הלאה', () => collect()], second: ['עוד פעם', () => attempt()] },
-  collecting: { main: ['הלאה'] },
-  miss: { main: ['עוד פעם', () => attempt()], second: ['מילה אחרת', () => chooseWord(nextWord())] },
+  ready: { main: ['ready', () => attempt()] },
+  countdown: { main: ['getReady'], second: ['stop', () => stop()] },
+  signing: { main: ['signNow'], second: ['stop', () => stop()] },
+  yes: { main: ['next', () => collect()], second: ['again', () => attempt()] },
+  collecting: { main: ['next'] },
+  miss: { main: ['again', () => attempt()], second: ['anotherWord', () => chooseWord(nextWord())] },
 };
 let step = 'ready';
 
@@ -57,24 +58,26 @@ function setStep(newStep) {
 }
 
 // A button without an action only tells what is happening. It keeps the focus, so it is not really disabled.
-function setButton(button, [text, action] = ['', undefined]) {
-  button.textContent = text;
+function setButton(button, [key, action] = ['stop', undefined]) {
+  button.textContent = text(key);
   button.onclick = action ?? null;
   button.setAttribute('aria-disabled', String(!action));
 }
 
 // For screen readers, because what changed may be far from the focus.
-const announce = text => { $('announcement').textContent = text; };
+const announce = message => { $('announcement').textContent = message; };
 
 // Brings the page in line with the state above.
 function refresh() {
   document.body.dataset.view = cameraOn ? mode : 'welcome';
   demo.hidden = !cameraOn || mode === 'free';
-  $('mode').textContent = mode === 'practice' ? 'מצב חופשי' : 'תרגול';
+  const [statusKey, ...values] = status;
+  $('status').textContent = text(statusKey, ...values);
+  $('start').textContent = text(startButton);
+  $('mode').textContent = text(mode === 'practice' ? 'freeMode' : 'practice');
   $('said-words').textContent = said.map(word => word.en).join('  ');
-  $('album-count').textContent = `${album.count} מתוך ${WORDS.length}`;
-  const names = { 0: 'האלבום שלי', 1: 'מדבקה אחת' };
-  $('open-album').textContent = names[album.count] ?? `${album.count} מדבקות`;
+  $('album-count').textContent = text('collected', album.count, WORDS.length);
+  $('open-album').textContent = album.count ? text('stickers', album.count) : text('album');
 }
 
 // --- Words ---
@@ -84,12 +87,12 @@ function chooseWord(word) {
   stop();
   current = word;
   for (const place of ['word', 'success']) {
-    $(`${place}-he`).textContent = word.he;
+    $(`${place}-name`).textContent = nameOf(word);
     $(`${place}-en`).textContent = word.en;
   }
-  $('success-he').append('!');
-  document.body.style.setProperty('--letters', String(Math.max(...word.he.split(' ').map(part => part.length))));
-  $('how').textContent = word.how;
+  $('success-name').append('!');
+  document.body.style.setProperty('--letters', String(Math.max(...nameOf(word).split(' ').map(part => part.length))));
+  $('how').textContent = howTo(word);
   $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
   demo.show(word);
   refresh();
@@ -115,7 +118,7 @@ async function attempt() {
   hideGuesses();
 
   setStep('countdown');
-  announce(`מתכוננים: ${word.he}`);
+  announce(`${nameOf(word)}. ${text('getReady')}`);
   for (const number of [3, 2, 1]) {
     $('countdown').textContent = String(number);
     await wait(700);
@@ -123,7 +126,7 @@ async function attempt() {
   }
 
   setStep('signing');
-  announce(`עכשיו! ${word.he}`);
+  announce(text('signNow'));
   const decision = await recognizer.record(() => $('time-left').classList.add('running'));
   $('time-left').classList.remove('running');
   if (stopped()) return;
@@ -147,7 +150,7 @@ function succeed(word) {
   album.add(word);
   setStep('yes');
   if (settings.autoNext) goingOn = setTimeout(collect, CELEBRATION);
-  announce(`${word.he}! בדיוק ככה.`);
+  announce(`${nameOf(word)}! ${text('wellDone')}`);
 }
 
 function miss({ seen, fix }) {
@@ -181,22 +184,23 @@ async function flyToAlbum() {
 
 // What went wrong, and what to do about it.
 function explainMiss(decision, word) {
-  if (decision.noHand) return { seen: 'לא ראיתי יד.', fix: 'תתרחק קצת, כך שהידיים בתוך התמונה.' };
-  if (decision.fps < 6) return { seen: 'התמונה איטית מדי.', fix: 'תסגור תוכנות כבדות ותנסה שוב.' };
-  if (decision.twoHands && !word.twoHands) return { seen: 'ראיתי שתי ידיים למעלה.', fix: 'הסימן הזה ביד אחת.' };
-  const seen = decision.word ? `כמעט. זה יצא ${decision.word.he}.` : 'כמעט.';
-  return { seen, fix: advise(decision.frames, word) ?? word.how };
+  if (decision.noHand) return { seen: text('noHand'), fix: text('noHandFix') };
+  if (decision.fps < 6) return { seen: text('tooSlow'), fix: text('tooSlowFix') };
+  if (decision.twoHands && !word.twoHands) return { seen: text('twoHands'), fix: text('twoHandsFix') };
+  const seen = decision.word ? text('lookedLike', nameOf(decision.word)) : text('almost');
+  const advice = advise(decision.frames, word);
+  return { seen, fix: advice ? text(advice) : howTo(word) };
 }
 
 // The three closest words, for developers.
 function showGuesses({ guesses, fps }) {
   $('guesses').hidden = guesses.length === 0;
-  $('speed').textContent = fps ? `${fps} תמונות בשנייה` : '';
+  $('speed').textContent = fps ? text('speed', fps) : '';
   $('guess-rows').innerHTML = guesses.slice(0, 3).map(({ word, share }) => {
     const percent = `${Math.round(share * 100)}%`;
     const isAsked = mode === 'practice' && word === current;
     return `<div class="${isAsked ? 'asked' : ''}">
-      <span>${word.he}</span><i style="width:${percent}"></i><span dir="ltr">${percent}</span>
+      <span>${nameOf(word)}</span><i style="width:${percent}"></i><span dir="ltr">${percent}</span>
     </div>`;
   }).join('');
 }
@@ -210,7 +214,7 @@ function hideGuesses() {
 function sayWord(decision) {
   const { word } = decision;
   said.push(word);
-  announce(word.he);
+  announce(nameOf(word));
   if (settings.developer) showGuesses(decision);
   refresh();
 }
@@ -237,28 +241,34 @@ async function keepAttempt(word, decision) {
 async function refreshAttempts() {
   const count = await countAttempts();
   $('attempts').hidden = count === 0 || !settings.developer;
-  $('attempts-count').textContent = count === 1 ? 'ניסיון אחד, שמור רק במכשיר הזה.' : `${count} ניסיונות, שמורים רק במכשיר הזה.`;
+  $('attempts-count').textContent = text('attempts', count);
 }
 
 function reportAttempts(error) {
   console.error(error);
-  $('attempts-count').textContent = 'הדפדפן לא נתן גישה לניסיונות השמורים. רענן את הדף ונסה שוב.';
+  $('attempts-count').textContent = text('attemptsFailed');
 }
 
 // --- Turning the camera on ---
 
-const showStatus = text => { $('status').textContent = text; };
+let status = ['welcome']; // a key of texts.js, and its values
+let startButton = 'start';
+
+function showStatus(...newStatus) {
+  status = newStatus;
+  refresh();
+}
 
 async function startCamera() {
   if (!document.createElement('canvas').getContext('webgl2')) {
-    showStatus('הדפדפן רץ בלי האצה גרפית, והמעקב צריך אותה. הפעל "האצת חומרה" בהגדרות הדפדפן, או נסה בכרום.');
+    showStatus('noGraphics');
     return;
   }
 
   $('start').hidden = true;
   let video;
   try {
-    showStatus('ממתין לאישור המצלמה…');
+    showStatus('waitingForCamera');
     video = await openCamera();
     if (!recognizer) await loadRecognition();
     cameraOn = true;
@@ -268,15 +278,16 @@ async function startCamera() {
   } catch (error) {
     console.error(error);
     if (video) closeCamera(video);
-    showStatus(CAMERA_ERRORS[error.name] ?? (cameraOn ? 'הזיהוי נעצר בגלל תקלה.' : 'הטעינה נכשלה. בדוק את החיבור לאינטרנט.'));
+    const known = CAMERA_ERRORS.includes(error.name);
+    showStatus(known ? error.name : cameraOn ? 'recognitionFailed' : 'loadingFailed');
     cameraOn = false;
     stop();
-    showQuality('');
-    if (CAMERA_ERRORS[error.name]) {
-      $('start').textContent = 'לנסות שוב';
+    showQuality(null);
+    if (known) {
+      startButton = 'startAgain';
     } else {
       // The libraries cannot recover from a failure. Loading the page again also frees their memory.
-      $('start').textContent = 'טעינה מחדש';
+      startButton = 'reload';
       $('start').onclick = () => location.reload();
     }
     $('start').hidden = false;
@@ -287,9 +298,9 @@ async function startCamera() {
 
 async function loadRecognition() {
   const files = await loadBigFiles(part => {
-    showStatus(`טוען את הזיהוי… ${Math.floor(part * 100)}%. בפעם הראשונה זה לוקח זמן, כדאי ב-Wi-Fi.`);
+    showStatus('loading', Math.floor(part * 100));
   });
-  showStatus('מפעיל את הזיהוי…');
+  showStatus('starting');
 
   ort.env.wasm.numThreads = 1; // more threads need HTTP headers that GitHub Pages cannot send
   ort.env.wasm.wasmPaths = { wasm: files['ort/ort-wasm-simd-threaded.wasm'] };
@@ -320,8 +331,9 @@ async function watch(video) {
 }
 
 // Screen readers announce every change, so change it only when there is something new.
-function showQuality(text) {
-  if ($('picture-quality').textContent !== text) $('picture-quality').textContent = text;
+function showQuality(key) {
+  const quality = key ? text(key) : '';
+  if ($('picture-quality').textContent !== quality) $('picture-quality').textContent = quality;
 }
 
 // --- Settings ---
@@ -334,8 +346,28 @@ for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.queryS
   };
 }
 
+for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=language]'))) {
+  input.onchange = () => changeLanguage(input.value);
+}
+$('other-language').onclick = () => changeLanguage(settings.language === 'he' ? 'en' : 'he');
+
+function changeLanguage(language) {
+  changeSetting('language', language);
+  applyLanguage();
+  applySettings();
+}
+
+function applyLanguage() {
+  translatePage();
+  const chosen = /** @type {HTMLInputElement} */ (document.querySelector(`[name=language][value=${settings.language}]`));
+  chosen.checked = true;
+  $('english-setting').hidden = settings.language === 'en';
+  album.refresh();
+  chooseWord(current); // shows it, with everything around it
+}
+
 function applySettings() {
-  document.body.classList.toggle('no-english', !settings.english);
+  document.body.classList.toggle('no-english', !settings.english || settings.language === 'en');
   demo.setSlow(settings.slow);
   demo.colourFingertips = settings.fingerColours;
   if (demo.recordings) {
@@ -377,7 +409,7 @@ $('clear-said').onclick = () => {
 };
 $('export-attempts').onclick = () => downloadAttempts().catch(reportAttempts);
 $('clear-attempts').onclick = () => {
-  if (confirm('למחוק את כל הניסיונות השמורים? אי אפשר לשחזר אותם.')) clearAttempts().then(refreshAttempts).catch(reportAttempts);
+  if (confirm(text('confirmDelete'))) clearAttempts().then(refreshAttempts).catch(reportAttempts);
 };
 
 // Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
@@ -388,8 +420,9 @@ addEventListener('keydown', event => {
   if (!event.repeat) $(running ? 'second' : 'main').click();
 });
 
+current = nextWord();
+applyLanguage();
 applySettings();
-chooseWord(nextWord());
 demo.start().then(applySettings).catch(error => {
   console.error(error);
   $('demo-error').hidden = false;

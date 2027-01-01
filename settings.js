@@ -1,5 +1,6 @@
 // What the learner chose in the settings page. The browser remembers it.
 const DEFAULTS = {
+  language: 'he', // or 'en'
   english: true, // show the English word under the Hebrew one
   fingerColours: true,
   slow: false, // the demo

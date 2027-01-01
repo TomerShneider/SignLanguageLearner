@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
-import { ADVICE, advise } from '../advice.js';
+import { advise } from '../advice.js';
 import { BIG_FILES } from '../download.js';
 import { describe, poseAt } from '../character/movement.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
@@ -38,7 +38,7 @@ const framesOf = id => demos[id].map(pose => toFrame(asTracked(pose)));
 test('every word is complete, and uses signs that the model knows', () => {
   for (const word of WORDS) {
     for (const sign of [word.id, ...(word.alsoSeenAs ?? [])]) assert.ok(labels.includes(sign), sign);
-    assert.ok(word.en && word.he && word.how, word.id);
+    assert.ok(word.en && word.he && word.how.he && word.how.en, word.id);
     assert.match(word.fingers, /^[01-]{4}$/, word.id);
     assert.ok(word.palm[0] < word.palm[1], word.id);
     assert.ok(demos[word.id], word.id);
@@ -104,12 +104,12 @@ test('a hand that is held still is told to move', () => {
   for (const id of ['please', 'happy', 'sleep']) {
     const frames = framesOf(id);
     const held = Array(20).fill(frames[frames.length >> 1]);
-    assert.equal(advise(held, wordOf(id)), ADVICE.still, id);
+    assert.equal(advise(held, wordOf(id)), 'handStill', id);
   }
 });
 
 test('a hand at the chin is told to go up for DAD', () => {
-  assert.equal(advise(framesOf('mom'), wordOf('dad')), ADVICE.low);
+  assert.equal(advise(framesOf('mom'), wordOf('dad')), 'handLow');
 });
 
 test('a two-handed sign does not pass for a one-handed word', () => {

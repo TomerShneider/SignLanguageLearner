@@ -10,49 +10,50 @@
   <link rel="apple-touch-icon" href="icon.png"> <!-- for the home screen of a phone -->
   <link rel="stylesheet" href="style.css">
 </head>
-<!-- data-view: welcome, practice or free. data-step: where the attempt is, see STEPS in app.js. style.css shows what each needs. -->
+<!-- The texts are in texts.js. data-view: welcome, practice or free. data-step: where the attempt is, see STEPS in app.js. style.css shows what each needs. -->
 <body data-view="welcome" data-step="ready">
   <main>
     <section id="welcome">
-      <h1>לומדים לסמן</h1>
-      <p class="language">שפת סימנים אמריקאית (ASL)</p>
-      <p id="status" role="status">הכול קורה במכשיר שלך. הווידאו לא נשמר ולא נשלח.</p>
-      <button class="main" id="start" aria-describedby="status">להפעיל מצלמה</button>
+      <button class="pill" id="other-language" data-text="otherLanguage"></button>
+      <h1 data-text="title"></h1>
+      <p class="language" data-text="asl"></p>
+      <p id="status" role="status"></p>
+      <button class="main" id="start" aria-describedby="status"></button>
     </section>
 
-    <section id="camera-box" aria-label="מצלמה">
+    <section id="camera-box" data-label="camera">
       <canvas id="camera"></canvas>
       <svg id="time-left" aria-hidden="true"><rect width="100%" height="100%" rx="42" pathLength="100"></rect></svg>
       <div id="countdown" aria-hidden="true"></div>
       <div class="pills">
         <button class="pill" id="open-album"></button>
-        <button class="pill" id="open-settings" aria-label="הגדרות">
+        <button class="pill" id="open-settings" data-label="settings">
           <svg aria-hidden="true" viewBox="0 0 22 22"><path d="M3 7h5M14 7h5M3 15h9M18 15h1"></path><circle cx="11" cy="7" r="2.8"></circle><circle cx="15" cy="15" r="2.8"></circle></svg>
         </button>
-        <button class="pill" id="mode">מצב חופשי</button>
+        <button class="pill" id="mode"></button>
       </div>
       <p id="picture-quality" role="status"></p>
       <div id="guesses" hidden>
-        <div class="heading"><h2>מה המחשב ראה</h2><span id="speed"></span></div>
+        <div class="heading"><h2 data-text="whatWasSeen"></h2><span id="speed"></span></div>
         <div id="guess-rows"></div>
       </div>
       <a class="pill" id="real-video" target="_blank" rel="noopener">
-        <svg aria-hidden="true" viewBox="0 0 14 16"><path d="M2 2.2v11.6L12 8z"></path></svg>סרטון אמיתי
+        <svg aria-hidden="true" viewBox="0 0 14 16"><path d="M2 2.2v11.6L12 8z"></path></svg><span data-text="realVideo"></span>
       </a>
     </section>
 
     <section id="lesson">
-      <h2 id="word-he"></h2>
+      <h2 id="word-name"></h2>
       <p class="english" id="word-en" lang="en"></p>
       <p id="missed"></p>
       <p id="how"></p>
-      <p id="demo-error" hidden>ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.</p>
+      <p id="demo-error" data-text="demoFailed" hidden></p>
     </section>
 
     <section id="success">
-      <p id="success-he"></p>
+      <p id="success-name"></p>
       <p class="english" id="success-en" lang="en"></p>
-      <p>בדיוק ככה. המדבקה שלך.</p>
+      <p data-text="wellDone"></p>
     </section>
 
     <!-- Raised hands, shaking: how the Deaf applaud. -->
@@ -64,11 +65,11 @@
       <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
     </div>
 
-    <canvas id="demo" role="img" aria-label="הדמות מדגימה את הסימן"></canvas>
+    <canvas id="demo" role="img" data-label="demo"></canvas>
 
     <section id="said">
       <p id="said-words" lang="en"></p>
-      <button class="second" id="clear-said">להתחיל משפט חדש</button>
+      <button class="second" id="clear-said" data-text="newSentence"></button>
     </section>
 
     <div id="buttons">
@@ -79,34 +80,39 @@
   </main>
 
   <dialog id="album" aria-labelledby="album-title">
-    <div class="title"><h2 id="album-title">האלבום שלי</h2><span id="album-count"></span></div>
+    <div class="title"><h2 id="album-title" data-text="album"></h2><span id="album-count"></span></div>
     <div id="stickers"></div>
-    <p>לוחצים על מילה כדי לתרגל אותה.</p>
-    <button class="main" id="close-album">חזרה לתרגול</button>
+    <p data-text="chooseFromAlbum"></p>
+    <button class="main" id="close-album" data-text="backToPractice"></button>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settings-title">
-    <div class="title"><h2 id="settings-title">הגדרות</h2><button class="pill" id="close-settings">סיום</button></div>
+    <div class="title"><h2 id="settings-title" data-text="settings"></h2><button class="pill" id="close-settings" data-text="done"></button></div>
     <div class="notice">
-      <b>הסימנים: שפת סימנים אמריקאית (ASL)</b>
-      <p>בשפת הסימנים הישראלית הסימנים אחרים.</p>
+      <b data-text="signsAreAsl"></b>
+      <p data-text="signsAreAslNote"></p>
     </div>
-    <label class="setting"><span>להציג גם את המילה באנגלית</span><input type="checkbox" role="switch" data-setting="english"></label>
-    <label class="setting"><span>צבע לכל אצבע</span><span class="preview" aria-hidden="true"><canvas id="finger-preview" width="435" height="480"></canvas></span><input type="checkbox" role="switch" data-setting="fingerColours"></label>
-    <label class="setting"><span>הדגמה לאט</span><input type="checkbox" role="switch" data-setting="slow"></label>
-    <label class="setting"><span>להמשיך לבד למילה הבאה<small>אחרי הצלחה, בלי ללחוץ "הלאה".</small></span><input type="checkbox" role="switch" data-setting="autoNext"></label>
-    <label class="setting"><span>מצב מפתחים<small>מראה מה המחשב ראה אחרי כל ניסיון, ושומר את הניסיונות: נקודות של הגוף והפנים, בלי וידאו.</small></span><input type="checkbox" role="switch" data-setting="developer"></label>
+    <fieldset id="language">
+      <legend data-text="language"></legend>
+      <label><input type="radio" name="language" value="he"><span lang="he">עברית</span></label>
+      <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
+    </fieldset>
+    <label class="setting" id="english-setting"><span data-text="english"></span><input type="checkbox" role="switch" data-setting="english"></label>
+    <label class="setting"><span data-text="fingerColours"></span><span class="preview" aria-hidden="true"><canvas id="finger-preview" width="435" height="480"></canvas></span><input type="checkbox" role="switch" data-setting="fingerColours"></label>
+    <label class="setting"><span data-text="slow"></span><input type="checkbox" role="switch" data-setting="slow"></label>
+    <label class="setting"><span><span data-text="autoNext"></span><small data-text="autoNextNote"></small></span><input type="checkbox" role="switch" data-setting="autoNext"></label>
+    <label class="setting"><span><span data-text="developer"></span><small data-text="developerNote"></small></span><input type="checkbox" role="switch" data-setting="developer"></label>
     <div id="attempts" hidden>
       <p id="attempts-count"></p>
-      <button id="export-attempts">לשמור לקובץ</button>
-      <button class="second" id="clear-attempts">למחוק</button>
+      <button id="export-attempts" data-text="saveAttempts"></button>
+      <button class="second" id="clear-attempts" data-text="deleteAttempts"></button>
     </div>
     <details>
-      <summary>קרדיטים ורישיונות</summary>
-      <p>
-        ההדגמות הן תנועות של מסמנים אמיתיים מתוך <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi>, ושתיים מהן תוקנו.
-        מודל הזיהוי: <bdi>hoyso48 (MIT)</bdi>. מעקב גוף: <bdi>MediaPipe (Apache 2.0)</bdi>. הגופן: <bdi>Fredoka (OFL)</bdi>.
-      </p>
+      <summary data-text="credits"></summary>
+      <p><span data-text="creditDemos"></span> <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi></p>
+      <p><span data-text="creditModel"></span> <bdi>hoyso48 (MIT)</bdi></p>
+      <p><span data-text="creditTracking"></span> <bdi>MediaPipe (Apache 2.0)</bdi></p>
+      <p><span data-text="creditFont"></span> <bdi>Fredoka (OFL)</bdi></p>
     </details>
   </dialog>
 

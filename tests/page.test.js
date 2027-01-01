@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { BIG_FILES } from '../download.js';
+import { TEXTS } from '../texts.js';
 import { serve } from '../tools/serve.js';
 
 let server, browser;
@@ -69,9 +70,9 @@ async function startCamera(page) {
 const reload = page => Promise.all([page.waitForEvent('load'), page.click('#start:has-text("טעינה מחדש")')]);
 
 // Presses the button that starts an attempt, and ends the attempt as the test wishes.
-async function attempt(page, id, details = {}, button = '#main') {
+async function attempt(page, id, details = {}, button = '#main', signNow = 'עכשיו, תסמן') {
   await page.click(button);
-  await see(page, '#main', 'עכשיו, תסמן');
+  await see(page, '#main', signNow);
   await page.evaluate(([word, more]) => globalThis.finishAttempt(word, more), [id, details]);
 }
 
@@ -150,7 +151,7 @@ pageTest('the album opens, closes, and leads from free mode back to practice', {
   await see(page, '#main', 'אני מוכן');
   await page.click('#mode');
   await choose(page, 'אבא');
-  await see(page, '#word-he', 'אבא');
+  await see(page, '#word-name', 'אבא');
   await see(page, '#main', 'אני מוכן');
 });
 
@@ -160,7 +161,7 @@ pageTest('pressing something during the flight into the album does not skip a wo
   await page.click('#main:has-text("הלאה")');
   await choose(page, 'מים');
   await page.waitForTimeout(1200);
-  await see(page, '#word-he', 'מים');
+  await see(page, '#word-name', 'מים');
 });
 
 pageTest('settings change the page, and are remembered', {}, async page => {
@@ -177,12 +178,43 @@ pageTest('settings change the page, and are remembered', {}, async page => {
   assert.equal(await page.isVisible('#word-en'), false);
 });
 
+const visibleText = page => page.evaluate(() => `${document.title} ${document.body.innerText}`);
+
+pageTest('the page speaks English too, and the signs stay the same', {}, async page => {
+  await page.click('#other-language');
+  await see(page, '#start', 'Turn on the camera');
+  await startCamera(page);
+  await see(page, '#word-name', 'Hello');
+  await attempt(page, 'mom', {}, '#main', 'Now sign it');
+  await see(page, '#missed', 'That looked like “Mom”');
+  assert.doesNotMatch(await visibleText(page), /[א-ת]/);
+  await page.click('#open-album');
+  await see(page, '#stickers', 'Thank you');
+  await page.click('#close-album');
+  await page.reload();
+  await see(page, '#start', 'Turn on the camera'); // remembered
+
+  await startCamera(page);
+  await page.click('#open-settings');
+  await page.click('#language label:has-text("עברית")');
+  await page.click('#close-settings');
+  await see(page, '#word-name', 'שלום');
+  assert.equal(await page.getAttribute('html', 'dir'), 'rtl');
+});
+
+test('both languages say the same things, and the page asks only for texts that exist', async () => {
+  const kinds = texts => Object.entries(texts).map(([key, value]) => `${key}: ${typeof value}`);
+  assert.deepEqual(kinds(TEXTS.en), kinds(TEXTS.he));
+  const html = await fs.readFile('index.html', 'utf8');
+  for (const [, key] of html.matchAll(/data-(?:text|label)="(\w+)"/g)) assert.ok(TEXTS.he[key], key);
+});
+
 pageTest('the page can go on by itself after a success', {}, async page => {
   await startCamera(page);
   await setSetting(page, 'autoNext');
   await attempt(page, 'hello');
   await see(page, '#success', 'שלום!');
-  await see(page, '#word-he', 'תודה');
+  await see(page, '#word-name', 'תודה');
   await see(page, '#main', 'אני מוכן'); // the next attempt waits for the learner
   await attempt(page, 'thankyou');
   await attempt(page, 'thankyou', {}, '#second:has-text("עוד פעם")');

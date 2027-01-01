@@ -1,5 +1,6 @@
 // The album: every word that was signed right becomes a sticker. The browser remembers them.
 import { drawSticker } from './character/sticker.js';
+import { nameOf, text } from './texts.js';
 
 const DETAIL = 0.8; // pixels for each point of the drawing. The stickers are small.
 
@@ -10,7 +11,7 @@ export class Album {
     this.learned = load(); // ids of words
     this.stickers = new Map(words.map(word => {
       const button = document.createElement('button');
-      button.innerHTML = `<canvas width="${290 * DETAIL}" height="${320 * DETAIL}"></canvas><span>${word.he}</span>`;
+      button.innerHTML = `<canvas width="${290 * DETAIL}" height="${320 * DETAIL}"></canvas><span></span>`;
       button.onclick = () => onChoose(word);
       container.append(button);
       return [word, button];
@@ -32,11 +33,12 @@ export class Album {
     this.refresh();
   }
 
-  // Words without a sticker show only its shape.
+  // Names the stickers, and shows only the shape of those that are still missing.
   refresh() {
     for (const [word, button] of this.stickers) {
       button.classList.toggle('missing', !this.has(word));
-      button.setAttribute('aria-label', this.has(word) ? `${word.he}, יש מדבקה` : word.he);
+      button.querySelector('span').textContent = nameOf(word);
+      button.setAttribute('aria-label', this.has(word) ? text('hasSticker', nameOf(word)) : nameOf(word));
     }
   }
 
