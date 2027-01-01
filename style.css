@@ -53,6 +53,7 @@ body:not([data-view=free]) #said { display: none; }
 body:not([data-step=yes]) #success { transform: translateY(30px) scale(.9); opacity: 0; visibility: hidden; }
 body:not([data-step=yes]) #applause { transform: translateY(100%); visibility: hidden; }
 [data-step=yes] #camera-box { transform: translateY(-60px) scale(.94); opacity: 0; visibility: hidden; }
+[data-step=collecting] #lesson,
 [data-step=yes] #lesson { transform: translateY(24px); opacity: 0; visibility: hidden; }
 
 /* Camera */
@@ -114,6 +115,26 @@ body:not([data-step=yes]) #applause svg { animation: none; }
 #main { flex: 1; }
 #second { padding: 0 20px; white-space: nowrap; }
 
+/* Full pages that open over the lesson */
+dialog {
+  width: min(100%, 520px); max-width: none; height: 100dvh; max-height: none; margin: auto; padding: max(24px, env(safe-area-inset-top)) 24px 0;
+  overflow-y: auto; border: 0; background: var(--ground); color: var(--ink); transition: transform .5s var(--smooth), opacity .5s;
+}
+dialog[open] { display: flex; flex-direction: column; }
+@starting-style { dialog[open] { transform: translateY(40px); opacity: 0; } }
+dialog::backdrop { background: var(--ground); }
+.title { display: flex; justify-content: space-between; align-items: baseline; }
+.title h2 { font-size: 38px; font-weight: 600; line-height: 1.1; }
+dialog > .main { position: sticky; bottom: 24px; flex: none; width: 100%; margin: auto 0 max(24px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 24px var(--ground); }
+
+/* Album */
+#album > p { margin: 12px 0 20px; font-size: 16px; text-align: center; }
+#stickers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 18px; }
+#stickers button { display: grid; justify-items: center; gap: 2px; padding: 0; border-radius: 20px; background: none; font-weight: 500; font-size: 17px; }
+#stickers canvas { height: min(98px, 12dvh); margin-bottom: -14px; filter: drop-shadow(0 3px 4px #0b3b3030); }
+#stickers .missing canvas { filter: brightness(0) opacity(.15); }
+#stickers .missing { color: var(--soft-ink); }
+
 /* Turning the camera on */
 #welcome { display: flex; flex: 1; flex-direction: column; gap: 14px; align-items: center; justify-content: center; padding: 0 12px; text-align: center; text-wrap: balance; }
 #welcome h1 { font-size: 54px; font-weight: 600; line-height: 1; letter-spacing: -1px; }
@@ -132,15 +153,10 @@ body:not([data-step=yes]) #applause svg { animation: none; }
 #guess-rows div { display: grid; grid-template-columns: 9.5em 1fr 3em; gap: 10px; align-items: center; }
 #guess-rows i { height: 12px; min-width: 2px; border-radius: 6px; background: var(--ink); }
 #guess-rows .asked i { background: var(--blue); }
-#words { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 12px 0; }
-#words button { position: relative; padding: 8px 14px; border-radius: 18px; text-align: start; }
-#words small { display: block; font-weight: 500; }
-#words .learned { position: absolute; inset-block-start: 8px; inset-inline-end: 12px; }
-#words [aria-current=true] { background: var(--ink); color: #fff; }
 footer p { margin-top: 16px; font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; }
   /* The time left and the demo keep moving, because they show something. */
-  #camera-box, #lesson, #success, #applause, #buttons, #demo { transition: none !important; }
+  #camera-box, #lesson, #success, #applause, #buttons, #demo, dialog { transition: none !important; }
 }

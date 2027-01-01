@@ -9,13 +9,18 @@ import { across, between, distance, drawLimb, drawSleeve, middle, moveBy, stroke
 const INK = '#221a33';
 const SKIN = '#f9b384';
 const NECK = '#e8935f';
-const SHIRT = { colour: '#3f3bd0', seam: '#302cab' };
+const SHIRTS = [
+  { colour: '#3f3bd0', seam: '#302cab' }, { colour: '#ff6a3d', seam: '#d9481d' }, { colour: '#0f6b55', seam: '#0a5040' },
+  { colour: '#e0457b', seam: '#b82b5f' }, { colour: '#1f8fd6', seam: '#136ba5' },
+];
 const HAND_SCALE = 1.24; // the hand is drawn larger than life, because it is what there is to learn
 
 // pose, traits         from poseAt() and describe() in movement.js
 // mood                 the expression of the face: see head.js
 // colourFingertips     gives each finger its own colour
-export function draw(context, width, height, pose, traits, { mood, colourFingertips }) {
+// shirt                any number. Each has its own colour.
+export function draw(context, width, height, pose, traits, { mood, colourFingertips, shirt = 0 }) {
+  const clothes = SHIRTS[shirt % SHIRTS.length];
   // Everything is measured in shoulder widths. The nose stays at a fixed height.
   const unit = Math.min(height / 2.8, width / 2.3);
   const centre = middle(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER])[0];
@@ -31,10 +36,10 @@ export function draw(context, width, height, pose, traits, { mood, colourFingert
   context.lineCap = context.lineJoin = 'round';
   inside(context, head, () => drawHair(context, unit * 0.024 / head.size));
   drawNeck(context, points, unit, head.size);
-  drawShirt(context, points, unit, height);
-  drawArm(context, points, [points[LEFT_SHOULDER], points[LEFT_ELBOW], points[LEFT_WRIST]], unit);
+  drawShirt(context, points, unit, height, clothes);
+  drawArm(context, points, [points[LEFT_SHOULDER], points[LEFT_ELBOW], points[LEFT_WRIST]], unit, clothes);
   inside(context, head, () => drawFace(context, unit * 0.024 / head.size, mood));
-  drawArm(context, points, [points[RIGHT_SHOULDER], points[RIGHT_ELBOW], hand[0]], unit);
+  drawArm(context, points, [points[RIGHT_SHOULDER], points[RIGHT_ELBOW], hand[0]], unit, clothes);
   drawHand(context, hand, { unit, scale: HAND_SCALE, palmFacesUs: traits.palmFacesUs, colourFingertips });
 }
 
@@ -68,7 +73,7 @@ function drawNeck(context, points, unit, headSize) {
   drawLimb(context, neck, widths, NECK);
 }
 
-function drawShirt(context, points, unit, bottom) {
+function drawShirt(context, points, unit, bottom, clothes) {
   const left = points[LEFT_SHOULDER], right = points[RIGHT_SHOULDER];
   const [x, y] = middle(left, right);
   const side = Math.sign(right[0] - left[0]);
@@ -97,20 +102,20 @@ function drawShirt(context, points, unit, bottom) {
   context.strokeStyle = INK;
   context.lineWidth = unit * 0.048;
   context.stroke();
-  context.fillStyle = SHIRT.colour;
+  context.fillStyle = clothes.colour;
   context.fill();
 
   context.beginPath(); // the seam of the collar
   context.moveTo(x - unit * 0.2, collar + unit * 0.035);
   context.quadraticCurveTo(x, collar + unit * 0.37, x + unit * 0.2, collar + unit * 0.035);
-  context.strokeStyle = SHIRT.seam;
+  context.strokeStyle = clothes.seam;
   context.lineWidth = unit * 0.017;
   context.stroke();
 }
 
 const SLEEVE = 7; // how many of the arm's 17 points the sleeve covers
 
-function drawArm(context, points, [shoulder, elbow, wrist], unit) {
+function drawArm(context, points, [shoulder, elbow, wrist], unit, clothes) {
   const inwards = Math.sign(middle(points[LEFT_SHOULDER], points[RIGHT_SHOULDER])[0] - shoulder[0]);
   const top = [shoulder[0] + inwards * unit * 0.03, shoulder[1] + unit * 0.07];
   const arm = bend(top, elbow, wrist);
@@ -124,14 +129,14 @@ function drawArm(context, points, [shoulder, elbow, wrist], unit) {
   const sleeve = arm.slice(0, SLEEVE);
   const sleeveWidths = widths.slice(0, SLEEVE).map((width, i) => width * (1.03 + i * 0.035));
   drawSleeve(context, sleeve, sleeveWidths, INK, unit * 0.024);
-  drawSleeve(context, sleeve, sleeveWidths, SHIRT.colour);
+  drawSleeve(context, sleeve, sleeveWidths, clothes.colour);
   const end = sleeve[SLEEVE - 1], before = sleeve[SLEEVE - 3];
   const seamCentre = between(before, end, 0.45), side = across(before, end), half = sleeveWidths[SLEEVE - 1] * 0.45;
-  strokeLine(context, [moveBy(seamCentre, side, half), moveBy(seamCentre, side, -half)], SHIRT.seam, unit * 0.017);
+  strokeLine(context, [moveBy(seamCentre, side, half), moveBy(seamCentre, side, -half)], clothes.seam, unit * 0.017);
 
   // Covers the outline between the sleeve and the shirt.
   const join = [[top[0] + inwards * unit * 0.01, top[1] - unit * 0.004], [top[0] + inwards * unit * 0.2, top[1] - unit * 0.005]];
-  drawLimb(context, join, [unit * 0.27, unit * 0.25], SHIRT.colour);
+  drawLimb(context, join, [unit * 0.27, unit * 0.25], clothes.colour);
 }
 
 // The arm as 17 points, with a softly rounded elbow.

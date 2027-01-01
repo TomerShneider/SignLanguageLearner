@@ -9,13 +9,14 @@
 // twoHands       may also be signed with both hands
 // alsoSeenAs     other signs the model takes it for, although the learner did it right
 // repeat         the movement is done twice, but the recorded demo holds it once
+// still          the moment of the demo that its sticker shows, from 0 to 1 (0.5 when not written)
 // mood           the character's expression, when it is not calm: see character/head.js
 // dictionary     the word's address on signasl.org, when it differs from the id
 export const WORDS = [
   {
     id: 'hello', en: 'HELLO', he: 'שלום',
     how: 'יד שטוחה ליד המצח, ואז מרחיקים אותה החוצה, כמו הצדעה.',
-    palm: [-0.25, 0.08], fingers: '1111',
+    palm: [-0.25, 0.08], fingers: '1111', still: 0.9,
   },
   {
     id: 'thankyou', en: 'THANK YOU', he: 'תודה',
@@ -35,7 +36,7 @@ export const WORDS = [
   {
     id: 'no', en: 'NO', he: 'לא',
     how: 'האצבע המורה והאמה נסגרות יחד על האגודל.',
-    palm: [0.31, 0.88], fingers: '--00', mood: 'firm',
+    palm: [0.31, 0.88], fingers: '--00', mood: 'firm', still: 0.4,
   },
   {
     id: 'mom', en: 'MOM', he: 'אמא',
@@ -86,5 +87,6 @@ export const WORDS = [
     id: 'sleep', en: 'SLEEP', he: 'לישון',
     how: 'יד פתוחה מול הפנים יורדת אל הסנטר, והאצבעות נסגרות אל האגודל. עוצמים עיניים.',
     palm: [0.13, 0.65], fingers: '----', needsMovement: true, alsoSeenAs: ['sleepy', 'nap'], mood: 'asleep',
+    still: 0.85,
   },
 ];

@@ -1,5 +1,6 @@
 // The page: the words, practice mode and free mode.
 import { advise } from './advice.js';
+import { Album } from './album.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
 import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
 import { Demo } from './character/demo.js';
@@ -10,6 +11,7 @@ import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
 const $ = id => document.getElementById(id);
+const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let mode = 'practice'; // or 'free'
@@ -19,8 +21,12 @@ let cameraOn = false;
 let tracker = null; // these two are loaded when the camera is first turned on
 let recognizer = null;
 
-const learned = loadLearned(); // ids of words
 const demo = new Demo($('demo'));
+const album = new Album($('stickers'), WORDS, word => {
+  page('album').close();
+  setMode('practice');
+  chooseWord(word);
+});
 
 // --- What the page shows ---
 
@@ -30,6 +36,7 @@ const STEPS = {
   countdown: { main: ['מתכוננים…'], second: ['לעצור', () => stop()] },
   signing: { main: ['עכשיו, תסמן'], second: ['לעצור', () => stop()] },
   yes: { main: ['הלאה', () => collect()], second: ['עוד פעם', () => attempt()] },
+  collecting: { main: ['הלאה'] },
   miss: { main: ['עוד פעם', () => attempt()], second: ['מילה אחרת', () => chooseWord(nextWord())] },
 };
 let step = 'ready';
@@ -61,44 +68,12 @@ function refresh() {
   demo.hidden = !cameraOn || mode === 'free';
   $('mode').textContent = mode === 'practice' ? 'מצב חופשי' : 'תרגול';
   $('said-words').textContent = said.map(word => word.en).join('  ');
-  $('count').textContent = `${learned.size} מתוך ${WORDS.length} מילים`;
-  for (const [word, button] of wordButtons) {
-    button.querySelector('.learned').toggleAttribute('hidden', !learned.has(word.id));
-    button.setAttribute('aria-current', String(word === current));
-  }
+  $('album-count').textContent = `${album.count} מתוך ${WORDS.length}`;
+  const names = { 0: 'האלבום שלי', 1: 'מדבקה אחת' };
+  $('open-album').textContent = names[album.count] ?? `${album.count} מדבקות`;
 }
 
 // --- Words ---
-
-// The browser may block storage, or hold something damaged. The page then simply starts from zero.
-function loadLearned() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem('signs-done')));
-  } catch {
-    return new Set();
-  }
-}
-
-function markLearned(word) {
-  learned.add(word.id);
-  try {
-    localStorage.setItem('signs-done', JSON.stringify([...learned]));
-  } catch {
-    // Remembered until the page is closed.
-  }
-}
-
-const wordButtons = new Map(WORDS.map(word => {
-  const button = document.createElement('button');
-  button.innerHTML = `${word.he}<small dir="ltr" lang="en">${word.en}</small>
-    <span class="learned" role="img" aria-label="נלמדה" hidden>✓</span>`;
-  button.onclick = () => {
-    chooseWord(word);
-    scrollTo({ top: 0, behavior: 'smooth' });
-  };
-  $('words').append(button);
-  return [word, button];
-}));
 
 // Shows a word and waits until the learner is ready.
 function chooseWord(word) {
@@ -120,7 +95,7 @@ function chooseWord(word) {
 function nextWord() {
   const start = WORDS.indexOf(current) + 1;
   const following = [...WORDS.slice(start), ...WORDS.slice(0, start)];
-  return following.find(word => !learned.has(word.id)) ?? following[0];
+  return following.find(word => !album.has(word)) ?? following[0];
 }
 
 // --- Practice mode ---
@@ -161,8 +136,7 @@ function stop() {
 }
 
 function succeed(word) {
-  markLearned(word);
-  refresh();
+  album.add(word);
   setStep('yes');
   announce(`${word.he}! בדיוק ככה.`);
 }
@@ -174,8 +148,26 @@ function miss({ seen, fix }) {
   announce(`${seen} ${fix}`);
 }
 
-function collect() {
-  chooseWord(nextWord());
+// The character flies into the album as a sticker, and comes back with the next word.
+async function collect() {
+  setStep('collecting');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await flyToAlbum();
+  if (step === 'collecting') chooseWord(nextWord()); // unless the learner pressed something meanwhile
+}
+
+async function flyToAlbum() {
+  const SIZE = 0.2; // at the end of the flight
+  const screen = $('demo').offsetParent.getBoundingClientRect();
+  const goal = $('open-album').getBoundingClientRect();
+  const right = goal.left + goal.width / 2 - screen.left - $('demo').offsetWidth / 2;
+  const down = goal.bottom - screen.bottom; // the character is placed by its feet
+  const flight = $('demo').animate([
+    { transform: getComputedStyle($('demo')).transform },
+    { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 1, offset: 0.85 },
+    { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 0 },
+  ], { duration: 800, easing: 'cubic-bezier(.5, 0, .2, 1)' });
+  await flight.finished;
+  $('demo').animate([{ opacity: 0 }, { opacity: 1 }], 400);
 }
 
 // What went wrong, and what to do about it.
@@ -333,6 +325,11 @@ document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // fo
 
 $('start').onclick = startCamera;
 $('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
+$('open-album').onclick = () => {
+  stop();
+  page('album').showModal();
+};
+$('close-album').onclick = () => page('album').close();
 $('slow').onclick = () => {
   demo.setSlow(!demo.slow);
   $('slow').setAttribute('aria-pressed', String(demo.slow));
@@ -356,7 +353,7 @@ addEventListener('keydown', event => {
 
 chooseWord(nextWord());
 refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
-demo.start().catch(error => {
+demo.start().then(() => album.draw(demo.recordings, { colourFingertips: true })).catch(error => {
   console.error(error);
   $('demo-error').hidden = false;
 });

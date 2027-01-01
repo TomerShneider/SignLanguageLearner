@@ -1,0 +1,69 @@
+// The album: every word that was signed right becomes a sticker. The browser remembers them.
+import { drawSticker } from './character/sticker.js';
+
+const DETAIL = 0.8; // pixels for each point of the drawing. The stickers are small.
+
+export class Album {
+  // onChoose is called with the word whose sticker was pressed.
+  constructor(container, words, onChoose) {
+    this.words = words;
+    this.learned = load(); // ids of words
+    this.stickers = new Map(words.map(word => {
+      const button = document.createElement('button');
+      button.innerHTML = `<canvas width="${290 * DETAIL}" height="${320 * DETAIL}"></canvas><span>${word.he}</span>`;
+      button.onclick = () => onChoose(word);
+      container.append(button);
+      return [word, button];
+    }));
+    this.refresh();
+  }
+
+  has(word) {
+    return this.learned.has(word.id);
+  }
+
+  get count() {
+    return this.words.filter(word => this.has(word)).length;
+  }
+
+  add(word) {
+    this.learned.add(word.id);
+    save(this.learned);
+    this.refresh();
+  }
+
+  // Words without a sticker show only its shape.
+  refresh() {
+    for (const [word, button] of this.stickers) {
+      button.classList.toggle('missing', !this.has(word));
+      button.setAttribute('aria-label', this.has(word) ? `${word.he}, יש מדבקה` : word.he);
+    }
+  }
+
+  // `recordings` are those of the demo.
+  draw(recordings, look) {
+    this.words.forEach((word, i) => {
+      const { frames, traits } = recordings.get(word.id);
+      const pose = frames[Math.floor(frames.length * (word.still ?? 0.5))];
+      const context = this.stickers.get(word).querySelector('canvas').getContext('2d');
+      drawSticker(context, pose, traits, { ...look, mood: word.mood, shirt: i });
+    });
+  }
+}
+
+// The browser may block storage, or hold something damaged. The album then simply starts empty.
+function load() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem('signs-done')));
+  } catch {
+    return new Set();
+  }
+}
+
+function save(learned) {
+  try {
+    localStorage.setItem('signs-done', JSON.stringify([...learned]));
+  } catch {
+    // Remembered until the page is closed.
+  }
+}

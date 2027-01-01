@@ -75,21 +75,27 @@ async function attempt(page, id, details = {}, button = '#main') {
   await page.evaluate(([word, more]) => globalThis.finishAttempt(word, more), [id, details]);
 }
 
-const choose = (page, word) => page.click(`#words button:has-text("${word}")`);
+const choose = async (page, word) => {
+  await page.click('#open-album');
+  await page.click(`#stickers button:has-text("${word}")`);
+};
 
 // --- Using the page ---
 
 pageTest('a learned word is celebrated and remembered, and the next one follows', {}, async page => {
   await startCamera(page);
-  await choose(page, 'DAD');
+  await choose(page, 'אבא');
   await attempt(page, 'dad');
   await see(page, '#success', 'אבא!');
-  await see(page, '#count', '1 מתוך 15');
   await page.click('#main:has-text("הלאה")');
   await see(page, '#word-en', 'BYE');
   await see(page, '#main', 'אני מוכן');
+  await see(page, '#open-album', 'מדבקה אחת');
   await page.reload();
-  await see(page, '#count', '1 מתוך 15');
+  await startCamera(page);
+  await page.click('#open-album');
+  await see(page, '#album-count', '1 מתוך 15');
+  assert.deepEqual(await page.locator('#stickers button:not(.missing)').allInnerTexts(), ['אבא']);
 });
 
 pageTest('after a success the same word can be tried again', {}, async page => {
@@ -102,7 +108,7 @@ pageTest('after a success the same word can be tried again', {}, async page => {
 
 pageTest('a miss is explained, and the learner chooses how to go on', {}, async page => {
   await startCamera(page);
-  await choose(page, 'DAD');
+  await choose(page, 'אבא');
   await attempt(page, 'mom');
   await see(page, '#missed', 'זה יצא אמא');
   await see(page, '#guesses', 'DAD');
@@ -126,15 +132,35 @@ pageTest('an attempt can be stopped, and choosing another word stops it too', {}
 
   await page.click('#main');
   await see(page, '#main', 'עכשיו, תסמן');
-  await choose(page, 'DAD');
+  await choose(page, 'אבא');
   await see(page, '#word-en', 'DAD');
   await attempt(page, 'dad');
   await see(page, '#success', 'אבא!');
 });
 
+pageTest('the album opens, closes, and leads from free mode back to practice', {}, async page => {
+  await startCamera(page);
+  await page.click('#open-album');
+  await page.click('#close-album');
+  await see(page, '#main', 'אני מוכן');
+  await page.click('#mode');
+  await choose(page, 'אבא');
+  await see(page, '#word-he', 'אבא');
+  await see(page, '#main', 'אני מוכן');
+});
+
+pageTest('pressing something during the flight into the album does not skip a word', {}, async page => {
+  await startCamera(page);
+  await attempt(page, 'hello');
+  await page.click('#main:has-text("הלאה")');
+  await choose(page, 'מים');
+  await page.waitForTimeout(1200);
+  await see(page, '#word-he', 'מים');
+});
+
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
-  await choose(page, 'HAPPY');
+  await choose(page, 'שמח');
   await attempt(page, null, { twoHands: true });
   await see(page, '#missed', 'כמעט');
 });
@@ -244,15 +270,17 @@ for (const storage of ['localStorage', 'indexedDB', 'caches']) {
     await startCamera(page);
     await attempt(page, 'hello');
     await see(page, '#success', 'שלום!');
-    await see(page, '#count', '1 מתוך 15');
+    await page.click('#main');
+    await see(page, '#open-album', 'מדבקה אחת');
   });
 }
 
 pageTest('damaged progress starts from zero', {
   prepare: page => page.addInitScript(() => localStorage.setItem('signs-done', '{oops')),
 }, async page => {
-  await see(page, '#count', '0 מתוך 15');
-  assert.equal(await page.locator('#words button').count(), 15);
+  await startCamera(page);
+  await see(page, '#open-album', 'האלבום שלי');
+  assert.equal(await page.locator('#stickers .missing').count(), 15);
 });
 
 pageTest('a demo that does not load says so', { prepare: fails('demos.json') }, async page => {
