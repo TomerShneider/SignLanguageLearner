@@ -302,9 +302,10 @@ async function watch(video) {
     showPicture($('camera'), picture, tracked);
     if (!tracked) continue;
 
-    showQuality(judgePicture(tracked, tracker.brightness));
+    const frame = toFrame(tracked);
+    showQuality(judgePicture(frame, tracker.brightness));
     if (mode === 'practice' && !recognizer.recording) continue;
-    const decision = await recognizer.push(tracked, time);
+    const decision = await recognizer.push(frame, time);
     if (decision) sayWord(decision);
   }
 }

@@ -17,6 +17,8 @@ export const RIGHT_WRIST = BODY + 16;
 export const x = (frame, point) => frame[point * 3];
 export const y = (frame, point) => frame[point * 3 + 1];
 
+export const wasFound = (frame, point) => !Number.isNaN(x(frame, point));
+
 export const distance = (frame, a, b) => Math.hypot(x(frame, a) - x(frame, b), y(frame, a) - y(frame, b));
 
 // Turns the tracker's result into a frame.

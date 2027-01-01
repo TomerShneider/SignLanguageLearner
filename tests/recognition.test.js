@@ -1,0 +1,127 @@
+// Feeds every demo to the real model, so the demos, the words and the recognition cannot drift apart unnoticed.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ADVICE, advise } from '../advice.js';
+import { describe, poseAt } from '../figure.js';
+import { toFrame } from '../points.js';
+import { decide } from '../recognizer.js';
+import { loadRecognizer, playFreely, practise, readJson } from '../tools/model.js';
+import { DARK, brightnessOf, fillHands, lostHands } from '../tracker.js';
+import { WORDS } from '../words.js';
+
+const FRAME_TIME = 50;
+const demos = readJson('demos.json');
+const labels = readJson('labels.json');
+const averageFace = readJson('tests/face.json');
+const recognizer = await loadRecognizer();
+const wordOf = id => WORDS.find(word => word.id === id);
+
+// A demo frame, in the form the tracker would return it. The demos hold no face, so an average one is put around the nose.
+function asTracked(pose) {
+  const SCALE = 0.28; // the width of the shoulders in the picture
+  const [nose, left, right] = [pose[0], pose[11], pose[12]];
+  const centre = (left[0] + right[0]) / 2;
+  const width = Math.hypot(left[0] - right[0], left[1] - right[1]);
+  const place = ([x, y]) => ({ x: 0.5 + (x - centre) / width * SCALE, y: 0.3 + (y - nose[1]) / width * SCALE, z: 0 });
+  const placedNose = place(nose);
+  return {
+    faceLandmarks: averageFace.map(([x, y, z]) => ({ x: placedNose.x + x * SCALE, y: placedNose.y + y * SCALE, z: z * SCALE })),
+    poseLandmarks: Array.from({ length: 33 }, (_, i) => place(pose[Math.min(i, 24)])), // the demos have no legs
+    rightHandLandmarks: pose.slice(25).map(place),
+  };
+}
+const framesOf = id => demos[id].map(pose => toFrame(asTracked(pose)));
+
+test('every word is complete, and uses signs that the model knows', () => {
+  for (const word of WORDS) {
+    for (const sign of [word.id, ...(word.alsoSeenAs ?? [])]) assert.ok(labels.includes(sign), sign);
+    assert.ok(word.en && word.he && word.how, word.id);
+    assert.match(word.fingers, /^[01-]{4}$/, word.id);
+    assert.ok(word.palm[0] < word.palm[1], word.id);
+    assert.ok(demos[word.id], word.id);
+  }
+});
+
+for (const word of WORDS) {
+  test(`the ${word.en} demo is recognised, with nothing to fix`, async () => {
+    const decision = await practise(recognizer, framesOf(word.id), FRAME_TIME);
+    assert.equal(decision.word?.id, word.id);
+    assert.equal(advise(decision.frames, word), null);
+  });
+}
+
+test('free mode says a word once, even while the hand stays up', async () => {
+  const frames = framesOf('dad');
+  const held = Array(20).fill(frames.at(-1));
+  const said = await playFreely(recognizer, [...frames, ...held], 67);
+  assert.deepEqual(said.map(word => word.id), ['dad']);
+});
+
+test('a cancelled attempt ends without a decision', async () => {
+  const attempt = recognizer.record(() => {});
+  await recognizer.push(framesOf('mom')[0], 0);
+  recognizer.cancel();
+  assert.equal(await attempt, null);
+  assert.equal(recognizer.recording, false);
+});
+
+test('without anyone in view there is no word', async () => {
+  const decision = await practise(recognizer, [], FRAME_TIME);
+  assert.equal(decision.noHand, true);
+});
+
+test('a hand that is held still is told to move', () => {
+  for (const id of ['please', 'happy', 'sleep']) {
+    const frames = framesOf(id);
+    const held = Array(20).fill(frames[frames.length >> 1]);
+    assert.equal(advise(held, wordOf(id)), ADVICE.still, id);
+  }
+});
+
+test('a hand at the chin is told to go up for DAD', () => {
+  assert.equal(advise(framesOf('mom'), wordOf('dad')), ADVICE.low);
+});
+
+test('a two-handed sign does not pass for a one-handed word', () => {
+  const frames = demos.mom.map(pose => {
+    const tracked = asTracked(pose);
+    return toFrame({ ...tracked, leftHandLandmarks: tracked.rightHandLandmarks });
+  });
+  const scores = Object.fromEntries(labels.map(label => [label, label === 'mom' ? 1 : 0]));
+  const decision = decide(scores, WORDS, { p: 0.05, share: 0.5 }, frames);
+  assert.equal(decision.twoHands, true);
+  assert.equal(decision.word, null);
+});
+
+test('a hand that was found again goes only to a wrist nearby', () => {
+  const tracked = asTracked(demos.mom[5]);
+  const hand = tracked.rightHandLandmarks;
+  tracked.rightHandLandmarks = undefined;
+  tracked.poseLandmarks[16] = hand[0];
+  assert.deepEqual(lostHands(tracked).map(side => side.key), ['rightHandLandmarks']);
+
+  fillHands(tracked, [hand.map(p => ({ ...p, x: p.x + 0.4 }))]);
+  assert.equal(tracked.rightHandLandmarks, undefined);
+  fillHands(tracked, [hand]);
+  assert.equal(tracked.rightHandLandmarks, hand);
+});
+
+test('a person lit in front of a black wall is not taken for a dark room', () => {
+  const grey = level => [level, level, level, 255];
+  const picture = (share, level) => Array.from({ length: 256 }, (_, i) => grey(i < 256 * share ? level : 0)).flat();
+  assert.ok(brightnessOf(picture(0.05, 100)) > DARK);
+  assert.ok(brightnessOf(picture(1, 30)) < DARK);
+});
+
+test('the drawing has a complete pose at every moment', () => {
+  for (const word of WORDS) {
+    const frames = demos[word.id];
+    const { headSize } = describe(frames);
+    assert.ok(headSize >= 1 && headSize <= 1.25, word.id);
+    for (let seconds = 0; seconds < 8; seconds += 0.03) {
+      const pose = poseAt(frames, seconds, 11, word.repeat);
+      assert.equal(pose.length, 46);
+      assert.ok(pose.flat().every(Number.isFinite), `${word.id} after ${seconds} seconds`);
+    }
+  }
+});

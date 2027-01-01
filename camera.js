@@ -1,5 +1,5 @@
 // The camera: opening it, reading its pictures, and showing them with the hands marked.
-import { LEFT_SHOULDER, NOSE, RIGHT_SHOULDER, toFrame, x, y } from './points.js';
+import { LEFT_SHOULDER, NOSE, RIGHT_SHOULDER, wasFound, x, y } from './points.js';
 import { DARK } from './tracker.js';
 
 const SIZE = 480; // pictures are squares of this many pixels
@@ -80,9 +80,8 @@ export function showPicture(canvas, picture, tracked) {
 }
 
 // Is the picture good enough to recognise signs in? Returns what to tell the learner.
-export function judgePicture(tracked, brightness) {
-  const frame = toFrame(tracked);
-  if (Number.isNaN(x(frame, NOSE))) return 'לא רואים אותך. היכנס לתמונה.';
+export function judgePicture(frame, brightness) {
+  if (!wasFound(frame, NOSE)) return 'לא רואים אותך. היכנס לתמונה.';
   const sides = [x(frame, LEFT_SHOULDER), x(frame, RIGHT_SHOULDER)]; // from 0 to 1 across the picture
   const shoulderHeight = (y(frame, LEFT_SHOULDER) + y(frame, RIGHT_SHOULDER)) / 2;
   const tooClose = Math.min(...sides) < 0.02 || Math.max(...sides) > 0.98 || shoulderHeight > 0.8;

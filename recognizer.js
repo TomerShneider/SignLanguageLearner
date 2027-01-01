@@ -1,11 +1,11 @@
 // Decides which word was signed, from a run of frames (see points.js).
-import { LEFT_HAND, POINT_COUNT, RIGHT_HAND, isRaised, toFrame } from './points.js';
+import { LEFT_HAND, POINT_COUNT, RIGHT_HAND, isRaised, wasFound } from './points.js';
 
 // How sure we must be to accept a word.
 // p      the model's score for the word, out of all 250 signs it knows
 // share  the word's part out of the scores of the taught words alone
 // Tuned on 125 clips of the taught words and 40 clips of other signs.
-const PRACTICE_LIMITS = { p: 0.05, share: 0.5 }; // we know when the sign starts and ends
+export const PRACTICE_LIMITS = { p: 0.05, share: 0.5 }; // we know when the sign starts and ends
 const FREE_LIMITS = { p: 0.2, share: 0.6 }; // we don't, so be stricter
 
 // Practice mode, in milliseconds.
@@ -19,7 +19,7 @@ const CHECK_EVERY = 270;
 const HAND_LOST = 500;
 const SAME_WORD_PAUSE = 2500;
 
-const handVisible = tracked => Boolean(tracked.leftHandLandmarks || tracked.rightHandLandmarks);
+const handVisible = frame => wasFound(frame, LEFT_HAND) || wasFound(frame, RIGHT_HAND);
 const handRaised = frame => isRaised(frame, LEFT_HAND) || isRaised(frame, RIGHT_HAND);
 
 // Were both hands up for most of the sign?
@@ -69,10 +69,11 @@ export class Recognizer {
     return this.attempt !== null;
   }
 
-  // Feed every camera frame here. In free mode this returns a decision now and then, otherwise null.
-  async push(tracked, time) {
-    if (!this.recording) return this.listen(tracked, time);
-    await this.recordFrame(tracked, time);
+  // Feed every frame here, with its time in milliseconds.
+  // In free mode this returns a decision now and then, otherwise null.
+  async push(frame, time) {
+    if (!this.recording) return this.listen(frame, time);
+    await this.recordFrame(frame, time);
     return null;
   }
 
@@ -105,11 +106,10 @@ export class Recognizer {
     this.attempt = null;
   }
 
-  async recordFrame(tracked, time) {
+  async recordFrame(frame, time) {
     const attempt = this.attempt;
-    const frame = toFrame(tracked);
     attempt.recorded.push({ time, frame });
-    if (handVisible(tracked)) attempt.framesWithHand++;
+    if (handVisible(frame)) attempt.framesWithHand++;
     if (handRaised(frame)) {
       if (attempt.handUpAt === null) {
         attempt.handUpAt = time;
@@ -145,14 +145,14 @@ export class Recognizer {
 
   // --- Free mode: keeps judging the last seconds ---
 
-  async listen(tracked, time) {
-    if (handVisible(tracked)) this.lastHand = time;
+  async listen(frame, time) {
+    if (handVisible(frame)) this.lastHand = time;
     if (time - this.lastHand > HAND_LOST) {
       this.recent = [];
       this.candidate = this.lastWord = null;
       return null;
     }
-    this.recent.push({ time, frame: toFrame(tracked) });
+    this.recent.push({ time, frame });
     this.recent = this.recent.filter(r => time - r.time <= WINDOW);
     if (time - this.lastCheck < CHECK_EVERY || this.recent.length < 8) return null;
     this.lastCheck = time;
