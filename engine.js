@@ -1,3 +1,5 @@
+import { download } from './download.js';
+
 // Turns camera frames into sign guesses.
 // MediaPipe Holistic finds 543 body points per frame; signs.onnx scores a run of frames against 250 ASL signs.
 const N = 543, LH = 468, POSE = 489, RH = 522;
@@ -161,43 +163,31 @@ export function fillHands(r, hands) {
   }
 }
 
-// The model files are stored as base64 text in bin/, because the page's host does not serve their own file types to everyone.
-const SIZES = {'signs': 15036920, 'graph': 2324, 'assets': 22503676, 'pose': 8587352, 'handsgraph': 736, 'handsassets': 5768976};
-async function getBinaries(onBytes) {
-  const base = new URL('bin/', import.meta.url).href, total = Object.values(SIZES).reduce((a, b) => a + b, 0);
-  let got = 0;
-  const one = async name => {
-    const res = await fetch(base + name + '.txt'); if (!res.ok) throw new Error(name + ' ' + res.status);
-    const out = new Uint8Array(SIZES[name] / 4 * 3), rd = res.body.getReader(), dec = new TextDecoder(); let rest = '', at = 0;
-    for (;;) {
-      const { done, value } = await rd.read(); if (done) break;
-      got += value.length; onBytes(Math.min(1, got / total));
-      rest += dec.decode(value, { stream: true }); const n = rest.length - rest.length % 4;
-      const bin = atob(rest.slice(0, n)); rest = rest.slice(n);
-      for (let i = 0; i < bin.length; i++) out[at++] = bin.charCodeAt(i);
-    }
-    return out.slice(0, at);
-  };
-  const names = Object.keys(SIZES), all = await Promise.all(names.map(one));
-  return Object.fromEntries(names.map((n, i) => [n, all[i]]));
-}
+// The files too big to load silently. Smaller ones are fetched by the libraries themselves.
+const BIG_FILES = [
+  'signs.onnx',
+  'ort/ort-wasm-simd-threaded.wasm',
+  'mp/holistic_solution_simd_wasm_bin.wasm',
+  'mp/holistic_solution_packed_assets.data',
+  'mp/pose_landmark_full.tflite',
+  'mp/hands_solution_simd_wasm_bin.wasm',
+  'mp/hands_solution_packed_assets.data',
+  'mp/hand_landmark_full.tflite',
+];
 
-// onStep('download', 0..1), then onStep('start')
-export async function loadEngine(words, onStep) {
-  const base = new URL('.', import.meta.url).href;
-  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = base + 'ort/';
-  const [labels, bin] = await Promise.all([fetch(base + 'labels.json').then(r => r.json()), getBinaries(p => onStep('download', p))]);
-  onStep('start');
-  const session = await ort.InferenceSession.create(bin.signs, { executionProviders: ['wasm'] });
-  const blob = b => URL.createObjectURL(new Blob([b]));
-  const urls = { 'holistic.binarypb': blob(bin.graph), 'holistic_solution_packed_assets.data': blob(bin.assets), 'pose_landmark_full.tflite': blob(bin.pose) };
-  const hol = new Holistic({ locateFile: f => urls[f] || base + 'mp/' + f });
+export async function loadEngine(words, onProgress) {
+  const files = await download(BIG_FILES, onProgress);
+  const locateFile = name => files['mp/' + name] || 'mp/' + name;
+  const labels = await (await fetch('labels.json')).json();
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.wasmPaths = { wasm: files['ort/ort-wasm-simd-threaded.wasm'] };
+  const session = await ort.InferenceSession.create(files['signs.onnx'], { executionProviders: ['wasm'] });
+  const hol = new Holistic({ locateFile });
   hol.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   let got; hol.onResults(r => { got = r; });
   await hol.initialize();
-  // Second opinion for frames where Holistic sees a raised wrist but no hand. Its hand model is the one inside Holistic's own data.
-  const handUrls = { 'hands.binarypb': blob(bin.handsgraph), 'hands_solution_packed_assets.data': blob(bin.handsassets), 'hand_landmark_full.tflite': blob(bin.assets.subarray(3986256, 9464944)) };
-  const finder = new Hands({ locateFile: f => handUrls[f] || base + 'mp/' + f });
+  // Second opinion for frames where Holistic sees a raised wrist but no hand.
+  const finder = new Hands({ locateFile });
   finder.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .4, minTrackingConfidence: .4 });
   let found; finder.onResults(r => { found = r.multiHandLandmarks || []; });
   await finder.initialize();

@@ -14,7 +14,7 @@ const { Recognizer, advise, decide, fillHands, lostHands, pack } = await import(
 const { poseAt, traits } = await import(new URL('figure.js', root));
 
 const demos = json('demos.json'), face = json('tests/face.json'), words = [...read('index.html').toString().matchAll(/^ {2}\['(\w+)', '/gm)].map(m => m[1]);
-const session = await ort.InferenceSession.create(Buffer.from(read('bin/signs.txt').toString(), 'base64'), { executionProviders: ['wasm'] });
+const session = await ort.InferenceSession.create(read('signs.onnx'), { executionProviders: ['wasm'] });
 const rec = new Recognizer(session, json('labels.json'), new Set(words));
 
 // A demo frame as the body tracker would report it. The demos hold no face, so an average one is placed around the nose.

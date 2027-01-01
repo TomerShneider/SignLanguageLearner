@@ -199,7 +199,7 @@ $('on').onclick = async () => {
     return say(e.name === 'NotFoundError' ? 'לא נמצאה מצלמה מחוברת.' : e.name === 'NotReadableError' ? 'המצלמה תפוסה בתוכנה אחרת. סגור אותה ונסה שוב.' : 'אין גישה למצלמה. באפליקציית הטלפון זה לא נתמך: פתח את הדף בדפדפן במחשב ואשר מצלמה. ההדגמות עובדות גם בלי.');
   }
   const v = document.createElement('video'); v.muted = v.playsInline = true; v.srcObject = stream;
-  try { await v.play(); E = await loadEngine(WORDS.map(w => w.id), (s, p) => say(s === 'download' ? `טוען את מודל הזיהוי… ${Math.round(p * 100)}%` : 'מפעיל את הזיהוי…')); }
+  try { await v.play(); E = await loadEngine(WORDS.map(w => w.id), (done, all) => say(done < all ? `טוען קבצים… ${done} מתוך ${all}` : 'מפעיל את הזיהוי…')); }
   catch (e) { console.error(e); stream.getTracks().forEach(t => t.stop()); $('on').hidden = false; $('on').textContent = 'לנסות שוב'; return say('הטעינה נכשלה: ' + (e.message || e)); }
   $('start').hidden = true; setMode(mode); if (mode === 'practice') tip('ודא שרואים אותך מהראש עד המותניים, ואז לחץ על התחל תרגול.', 0);
   const raw = document.createElement('canvas'); raw.width = raw.height = 480; const rg = raw.getContext('2d');
