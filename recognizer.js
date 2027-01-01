@@ -4,7 +4,8 @@ import { LEFT_HAND, POINT_COUNT, RIGHT_HAND, isRaised, wasFound } from './points
 // How sure we must be to accept a word.
 // p      the model's score for the word, out of all 250 signs it knows
 // share  the word's part out of the scores of the taught words alone
-// Tuned on 125 clips of the taught words and 40 clips of other signs.
+// Chosen on recordings, with tools/evaluate.js. Stricter practice limits (0.1 and 0.7) would reject other signs better,
+// but also miss more correct ones. That is worse here: we know which word was asked, and only that one counts.
 export const PRACTICE_LIMITS = { p: 0.05, share: 0.5 }; // we know when the sign starts and ends
 const FREE_LIMITS = { p: 0.2, share: 0.6 }; // we don't, so be stricter
 
