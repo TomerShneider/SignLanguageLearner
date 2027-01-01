@@ -145,23 +145,39 @@ def hello(frames):
 
 
 def thankyou(frames):
-    """The recording ends when the hand leaves the chin. It goes on forward and down, until the palm faces up."""
+    """The recording ends when the hand leaves the chin. It goes on down and forward, towards the one who is thanked."""
     AWAY = 8  # frames
     width = shoulder_width(frames)
     frames = np.concatenate([frames, np.repeat(frames[-1:], AWAY, axis=0)])
     for i, frame in enumerate(frames[-AWAY:], start=1):
         part = smooth(i / AWAY)
-        hand = frame[HAND] - frame[HAND][WRIST]
-        hand = rotate(hand, -18 * part) * [1, 1 - 0.4 * part]  # the fingers now point at us
-        put_hand(frame, hand + frame[HAND][WRIST] + (OUT * 0.2 + DOWN * 0.42) * part * width)
+        hand = (frame[HAND] - frame[HAND][WRIST]) * (1 + 0.15 * part)  # nearer to us, so larger
+        put_hand(frame, hand + frame[HAND][WRIST] + (OUT * 0.12 + DOWN * 0.34) * part * width)
     return frames
 
 
 def please(frames):
-    """The recorded circle is half as large as that of other signers. Its first hand is not open yet."""
-    frames = frames[1:]
-    enlarge(frames, 1.9, 2)
-    drift(frames, (-0.08, -0.08), (-0.08, -0.08))
+    """Circles on the chest. The recorded circle is small and crooked."""
+    return circle(frames, out=0.1, down=0.8, across=0.12, along=0.13)
+
+
+def happy(frames):
+    """Brushes up the chest twice. The recorded strokes are a quarter as long as those of other signers.
+    On the way up the hand is closer to the middle than on the way down. The other way round it says PLEASE."""
+    return circle(frames, out=0.13, down=0.84, across=-0.05, along=0.22)
+
+
+def circle(frames, out, down, across, along):
+    """Moves the recorded flat hand around a place on the chest, twice. `across` and `along` are how far it goes."""
+    TIMES, FRAMES = 2, 19
+    width = shoulder_width(frames)
+    flat = frames[len(frames) // 2][HAND].copy()
+    flat -= flat[PALM].mean(axis=0)
+    frames = stretch(frames[1:], FRAMES)  # in the first one the hand is not open yet
+    for frame, part in zip(frames, times(frames)):
+        turn = 2 * np.pi * TIMES * part
+        place = OUT * (out + across * np.sin(turn)) + DOWN * (down + along * np.cos(turn))
+        put_hand(frame, flat + frame[NOSE] + place * width)
     return frames
 
 
@@ -171,10 +187,21 @@ def yes(frames):
     hands = np.array([frame[HAND] - frame[HAND][WRIST] for frame in frames])
     stronger = hands.mean(axis=0) + (hands - hands.mean(axis=0)) * STRONGER
     enlarge(frames, 1.5, STRONGER)
-    for frame, hand in zip(frames, stronger):
-        put_hand(frame, hand + frame[HAND][WRIST])
+    for frame, recorded, hand in zip(frames, hands, stronger):
+        put_hand(frame, with_lengths_of(recorded, hand) + frame[HAND][WRIST])
     drift(frames, (0, 0.3), (0, 0.3))
     return frames
+
+
+def with_lengths_of(recorded, hand):
+    """Turns every bone as in `hand`, and keeps it as long as it was recorded."""
+    result = np.zeros_like(hand)
+    for point in range(1, len(hand)):
+        before = WRIST if point % 4 == 1 else point - 1  # every finger has four points
+        bone = hand[point] - hand[before]
+        length = np.linalg.norm(recorded[point] - recorded[before])
+        result[point] = result[before] + bone / max(np.linalg.norm(bone), 1e-6) * length
+    return result
 
 
 def mom(frames):
@@ -220,21 +247,6 @@ def hungry(frames):
     """Starts higher on the chest, and without the first hand, which is not in shape yet."""
     frames = frames[1:]
     drift(frames, (-0.1, -0.16), (-0.1, 0))
-    return frames
-
-
-def happy(frames):
-    """Brushes up the chest twice. The recorded strokes are a quarter as long as those of other signers.
-    On the way up the hand is closer to the middle than on the way down. The other way round it says PLEASE."""
-    BRUSHES, FRAMES = 2, 19
-    width = shoulder_width(frames)
-    flat = frames[len(frames) // 2][HAND].copy()
-    flat -= flat[PALM].mean(axis=0)
-    frames = stretch(frames[1:], FRAMES)
-    for frame, part in zip(frames, times(frames)):
-        turn = 2 * np.pi * BRUSHES * part
-        hand = rotate(flat, 8 * np.cos(turn)) + frame[NOSE]
-        put_hand(frame, hand + (OUT * (0.13 - 0.05 * np.sin(turn)) + DOWN * (0.86 + 0.22 * np.cos(turn))) * width)
     return frames
 
 

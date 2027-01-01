@@ -1,6 +1,6 @@
 // Plays the demo of a word on a canvas, over and over.
 import { fetchJson } from '../download.js';
-import { describe, normalise, poseAt, turnInto } from './movement.js';
+import { describe, poseAt, turnInto } from './movement.js';
 import { HEIGHT, WIDTH, drawSticker } from './sticker.js';
 
 // In recorded frames per second.
@@ -33,10 +33,7 @@ export class Demo {
 
   async start() {
     const demos = await fetchJson('demos.json');
-    this.recordings = new Map(Object.entries(demos).map(([id, recorded]) => {
-      const frames = normalise(recorded);
-      return [id, { frames, traits: describe(frames) }];
-    }));
+    this.recordings = new Map(Object.entries(demos).map(([id, frames]) => [id, { frames, traits: describe(frames) }]));
     requestAnimationFrame(now => this.keepDrawing(now));
   }
 

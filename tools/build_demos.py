@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from corrections import CORRECTIONS, LEFT_SHOULDER, RIGHT_SHOULDER
+from corrections import CORRECTIONS, LEFT_SHOULDER, NOSE, RIGHT_SHOULDER
 
 LEFT_HAND = slice(25, 46)
 
@@ -29,7 +29,13 @@ def read_demo(path, word):
     frames = np.delete(frames, LEFT_HAND, axis=1)  # all the words are signed with the right hand
     if word in CORRECTIONS:
         frames = CORRECTIONS[word](frames)
-    return [[[round(x, 3), round(y, 3)] for x, y in frame] for frame in frames.tolist()]
+    return [[[round(x, 3), round(y, 3)] for x, y in normalise(frame).tolist()] for frame in frames]
+
+
+def normalise(frame):
+    """The same size and place for everyone: the nose is at y = 0, the middle of the shoulders at x = 0, and they are 1 apart."""
+    left, right = frame[LEFT_SHOULDER], frame[RIGHT_SHOULDER]
+    return (frame - [(left[0] + right[0]) / 2, frame[NOSE][1]]) / np.linalg.norm(left - right)
 
 
 def main():
