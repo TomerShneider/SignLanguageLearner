@@ -61,7 +61,7 @@ function showWord(word) {
   $('word-en').textContent = word.en;
   $('word-he').textContent = word.he;
   $('how').textContent = word.how;
-  $('real-video').href = 'https://www.signasl.org/sign/' + (word.dictionary ?? word.id);
+  $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
   demo.show(word);
   refresh();
 }
@@ -77,11 +77,11 @@ function nextWord() {
 function refresh() {
   for (const [word, button] of wordButtons) {
     button.classList.toggle('learned', learned.has(word.id));
-    button.setAttribute('aria-current', word === current);
+    button.setAttribute('aria-current', String(word === current));
   }
   $('count').textContent = learned.size ? `הצלחת ${learned.size} מתוך ${WORDS.length} מילים` : `${WORDS.length} המילים הראשונות`;
-  $('practice-mode').setAttribute('aria-pressed', mode === 'practice');
-  $('free-mode').setAttribute('aria-pressed', mode === 'free');
+  $('practice-mode').setAttribute('aria-pressed', String(mode === 'practice'));
+  $('free-mode').setAttribute('aria-pressed', String(mode === 'free'));
   $('practice').hidden = !cameraOn || mode !== 'practice';
   $('said').hidden = mode !== 'free';
   $('said-words').textContent = said.map(word => word.en).join('  ');
@@ -140,7 +140,7 @@ async function practice() {
     showTip(`מתכוננים: ${word.he} (${word.en})`);
     $('countdown').hidden = false;
     for (const number of [3, 2, 1]) {
-      $('countdown').textContent = number;
+      $('countdown').textContent = String(number);
       await wait(700);
       if (stopped()) return;
     }
@@ -326,7 +326,7 @@ $('free-mode').onclick = () => setMode('free');
 $('next').onclick = nextWord;
 $('slow').onclick = () => {
   demo.setSlow(!demo.slow);
-  $('slow').setAttribute('aria-pressed', demo.slow);
+  $('slow').setAttribute('aria-pressed', String(demo.slow));
 };
 $('clear-said').onclick = () => {
   said = [];
@@ -337,7 +337,8 @@ $('clear-attempts').onclick = () => clearAttempts().then(refreshAttempts);
 
 // Space starts and stops practice, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
-  if (event.code !== 'Space' || event.target.closest('button, a') || $('practice').hidden) return;
+  const target = /** @type {Element} */ (event.target);
+  if (event.code !== 'Space' || target.closest('button, a') || $('practice').hidden) return;
   event.preventDefault();
   $('practice').click();
 });
