@@ -18,9 +18,10 @@ const TYPES = {
 // Resolves to the running server. Only this computer can reach it. Port 0 means any free port.
 export function serve(port) {
   const server = http.createServer(async (request, response) => {
-    const { pathname } = new URL(request.url, 'http://localhost'); // this also resolves any ".."
-    const file = path.join(root, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
     try {
+      const { pathname } = new URL(request.url, 'http://localhost');
+      const file = path.join(root, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
+      if (!file.startsWith(root)) throw new Error('Outside the site');
       const content = await fs.readFile(file);
       response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
       response.end(content);

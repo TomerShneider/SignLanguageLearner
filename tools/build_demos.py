@@ -35,11 +35,11 @@ def main():
     parser.add_argument("output", type=Path)
     options = parser.parse_args()
 
-    words = re.findall(r"\bid: '(\w+)'", Path(__file__).parents[1].joinpath("words.js").read_text())
+    words = re.findall(r"\bid: '(\w+)'", Path(__file__).parents[1].joinpath("words.js").read_text(encoding="utf-8"))
     recordings = {path.stem.split("__")[0]: path for path in options.recordings.glob("*.npz")}
     demos = {word: read_demo(recordings[word]) for word in words}
     lines = [f"{json.dumps(sign)}:{json.dumps(frames, separators=(',', ':'))}" for sign, frames in demos.items()]
-    options.output.write_text("{\n" + ",\n".join(lines) + "\n}\n")
+    options.output.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8", newline="\n")
     print(f"{len(demos)} demos written to {options.output}")
 
 
