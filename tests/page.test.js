@@ -1,0 +1,324 @@
+// Uses the page in a real Chrome with a made-up camera: every button, and everything that can go wrong.
+// Only the last test loads the real models. The others get the modules in fakes/, so they decide what was recognised.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { BIG_FILES } from '../download.js';
+import { serve } from '../tools/serve.js';
+
+let server, browser;
+
+before(async () => {
+  server = await serve(0);
+  browser = await chromium.launch({
+    channel: 'chrome',
+    args: [
+      '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', // a camera, and permission to use it
+      '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', // WebGL without a graphics card
+    ],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+/** @typedef {import('playwright-core').Page} Page */
+
+// Opens the page. `prepare` may change the page before it loads.
+// The page must never throw an error that nobody handles, whatever the test does to it.
+/**
+ * @param {string} name
+ * @param {{ prepare?: (page: Page) => Promise<any>, realModels?: boolean }} options
+ * @param {(page: Page) => Promise<any>} check
+ */
+function pageTest(name, { prepare, realModels = false }, check) {
+  test(name, { timeout: 120_000 }, async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const unhandled = [];
+    const outside = [];
+    page.on('pageerror', error => unhandled.push(error.message));
+    page.on('request', request => {
+      if (/^http/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') outside.push(request.url());
+    });
+    if (!realModels) {
+      await page.route('**/recognizer.js', route => route.fulfill({ path: 'tests/fakes/recognizer.js' }));
+      await page.route('**/tracker.js', route => route.fulfill({ path: 'tests/fakes/tracker.js' }));
+    }
+    await prepare?.(page);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await check(page);
+    assert.deepEqual(unhandled, []);
+    assert.deepEqual(outside, []); // nothing may leave the device
+    await page.close();
+  });
+}
+
+const fails = path => page => page.route(`**/${path}*`, route => route.fulfill({ status: 500 }));
+
+const see = (page, selector, text) => page.locator(selector).filter({ hasText: text, visible: true }).waitFor();
+
+async function startCamera(page) {
+  await page.click('#start');
+  await page.locator('#welcome').waitFor({ state: 'hidden' });
+}
+
+// After a failure, the button loads the page again.
+const reload = page => Promise.all([page.waitForEvent('load'), page.click('#start:has-text("טעינה מחדש")')]);
+
+// Starts practice, or waits for its next round, and ends the attempt as the test wishes.
+async function attempt(page, id, details = {}) {
+  await see(page, '#tip', 'עכשיו!');
+  await page.evaluate(([word, more]) => globalThis.finishAttempt(word, more), [id, details]);
+}
+
+// --- Using the page ---
+
+pageTest('a learned word pops up, is remembered, and the next one follows', {}, async page => {
+  await startCamera(page);
+  await page.click('#words button:has-text("DAD")');
+  await page.click('#practice');
+  await attempt(page, 'dad');
+  await see(page, '#pop', 'DAD');
+  await see(page, '#count', 'הצלחת 1 מתוך 15');
+  await page.locator('#word-en').filter({ hasNotText: 'DAD' }).waitFor();
+
+  await page.click('#practice');
+  assert.equal(await page.textContent('#practice'), 'התחל תרגול');
+  assert.equal(await page.isVisible('#countdown'), false);
+  await page.reload();
+  await see(page, '#count', 'הצלחת 1 מתוך 15');
+});
+
+pageTest('a miss is explained, and the same word is tried again', {}, async page => {
+  await startCamera(page);
+  await page.click('#words button:has-text("DAD")');
+  await page.keyboard.press('Tab'); // so that Space does not press the word again
+  await page.click('#practice');
+  await attempt(page, 'mom');
+  await see(page, '#tip', 'זה נראה לי כמו אמא');
+  await see(page, '#guesses', 'DAD');
+  await attempt(page, null, { noHand: true, guesses: [] });
+  await see(page, '#tip', 'לא ראיתי יד');
+  await attempt(page, null, { twoHands: true });
+  await see(page, '#tip', 'ראיתי שתי ידיים');
+  assert.equal(await page.textContent('#word-en'), 'DAD');
+});
+
+pageTest('choosing another word during an attempt starts again with that word', {}, async page => {
+  await startCamera(page);
+  await page.click('#practice');
+  await see(page, '#tip', 'עכשיו! שלום');
+  await page.click('#words button:has-text("DAD")');
+  await see(page, '#tip', 'עכשיו! אבא');
+  await attempt(page, 'dad');
+  await see(page, '#pop', 'DAD');
+});
+
+pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
+  await startCamera(page);
+  await page.click('#words button:has-text("HAPPY")');
+  await page.click('#practice');
+  await attempt(page, null, { twoHands: true });
+  await see(page, '#tip', 'כמעט');
+});
+
+pageTest('a word from free mode does not show up in practice', {}, async page => {
+  await startCamera(page);
+  await page.click('#free-mode');
+  await page.evaluate(() => {
+    globalThis.pushTakes = 500;
+    globalThis.sayNext('mom');
+  });
+  await page.waitForTimeout(200);
+  await page.click('#practice-mode');
+  await page.waitForTimeout(600);
+  assert.equal(await page.isVisible('#pop'), false);
+});
+
+pageTest('free mode collects the words', {}, async page => {
+  await startCamera(page);
+  await page.click('#free-mode');
+  assert.equal(await page.isVisible('#practice'), false);
+  for (const id of ['mom', 'hello']) {
+    await page.evaluate(word => globalThis.sayNext(word), id);
+    await see(page, '#said-words', id.toUpperCase());
+  }
+  assert.equal(await page.textContent('#said-words'), 'MOM  HELLO');
+  await page.click('#clear-said');
+  assert.equal(await page.textContent('#said-words'), '');
+  await page.click('#practice-mode');
+  assert.equal(await page.isVisible('#practice'), true);
+});
+
+pageTest('attempts can be exported and deleted', {}, async page => {
+  await startCamera(page);
+  await page.click('#practice');
+  await attempt(page, 'mom');
+  await see(page, '#attempts-count', 'ניסיון אחד');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-attempts')]);
+  const { format, tries } = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  assert.equal(format, 1);
+  assert.equal(tries.length, 1);
+  assert.equal(tries[0].got, 'mom');
+  assert.equal(Buffer.from(tries[0].points, 'base64').length, tries[0].frames * 543 * 3 * 2);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.click('#clear-attempts');
+  assert.equal(await page.isVisible('#attempts'), true);
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#clear-attempts');
+  await page.locator('#attempts').waitFor({ state: 'hidden' });
+});
+
+pageTest('space starts and stops practice, except on a button', {}, async page => {
+  await startCamera(page);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  await page.keyboard.press('Space');
+  await see(page, '#practice', 'עצור');
+  await page.keyboard.press('Space');
+  await see(page, '#practice', 'התחל תרגול');
+  assert.equal(await page.isVisible('#tip'), false);
+
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space'); // a key that is held down repeats
+  await page.keyboard.up('Space');
+  await see(page, '#practice', 'עצור');
+  await page.keyboard.press('Space');
+  await page.focus('#slow');
+  await page.keyboard.press('Space');
+  assert.equal(await page.getAttribute('#slow', 'aria-pressed'), 'true');
+  assert.equal(await page.textContent('#practice'), 'התחל תרגול');
+});
+
+pageTest('the page fits a phone', {}, async page => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await startCamera(page);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});
+
+const isBig = request => BIG_FILES.some(file => request.url().endsWith(`${file.path}?${file.version}`));
+
+pageTest('the big files are downloaded only on the first visit', {}, async page => {
+  const downloaded = [];
+  page.on('request', request => { if (isBig(request)) downloaded.push(request.url()); });
+  await page.evaluate(async () => (await caches.open('big-files')).put('signs.onnx?old', new Response('old')));
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length);
+  await page.reload();
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length);
+  const kept = await page.evaluate(async () => (await (await caches.open('big-files')).keys()).length);
+  assert.equal(kept, BIG_FILES.length); // the old version is gone
+});
+
+// --- When something goes wrong ---
+
+pageTest('a download that gets stuck starts again by itself', {
+  prepare: page => page.route('**/signs.onnx*', () => {}, { times: 1 }), // never answers the first time
+}, async page => {
+  const downloaded = [];
+  page.on('request', request => { if (isBig(request)) downloaded.push(request.url()); });
+  await startCamera(page);
+  assert.equal(downloaded.length, BIG_FILES.length + 1); // only the stuck file is downloaded again
+});
+
+const blocked = name => page => page.addInitScript(property => {
+  Object.defineProperty(window, property, { get() { throw new DOMException('blocked', 'SecurityError'); } });
+}, name);
+
+for (const storage of ['localStorage', 'indexedDB', 'caches']) {
+  pageTest(`practice works when the browser blocks ${storage}`, { prepare: blocked(storage) }, async page => {
+    await startCamera(page);
+    await page.click('#practice');
+    await attempt(page, 'hello');
+    await see(page, '#pop', 'HELLO');
+    await see(page, '#count', 'הצלחת 1 מתוך 15');
+  });
+}
+
+pageTest('damaged progress starts from zero', {
+  prepare: page => page.addInitScript(() => localStorage.setItem('signs-done', '{oops')),
+}, async page => {
+  await see(page, '#count', '15 המילים הראשונות');
+  assert.equal(await page.locator('#words button').count(), 15);
+});
+
+pageTest('a demo that does not load says so', { prepare: fails('demos.json') }, page => see(page, '#demo-error', ''));
+
+for (const file of ['signs.onnx', 'labels.json']) {
+  pageTest(`a failed download of ${file} can be tried again`, { prepare: fails(file) }, async page => {
+    await page.click('#start');
+    await see(page, '#status', 'הטעינה נכשלה');
+    await page.unroute(`**/${file}*`);
+    await reload(page);
+    await startCamera(page);
+  });
+}
+
+pageTest('without access to a camera the page explains why', {
+  prepare: page => page.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined })),
+}, async page => {
+  await page.click('#start');
+  await see(page, '#status', 'https');
+});
+
+pageTest('a crash in the middle of practice stops it, and the camera can be restarted', {}, async page => {
+  await startCamera(page);
+  await page.click('#practice');
+  await page.evaluate(() => { globalThis.trackerCrashes = true; });
+  await see(page, '#status', 'הזיהוי נעצר');
+  assert.equal(await page.isVisible('#practice'), false);
+  await reload(page);
+  await startCamera(page);
+  await see(page, '#practice', 'התחל תרגול');
+});
+
+pageTest('unplugging the camera is noticed', {
+  prepare: page => page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async options => {
+      const stream = await open(options);
+      Object.assign(globalThis, { unplug: () => stream.getTracks().forEach(track => track.stop()) });
+      return stream;
+    };
+  }),
+}, async page => {
+  await startCamera(page);
+  await page.evaluate(() => globalThis.unplug());
+  await see(page, '#status', 'המצלמה נותקה');
+});
+
+pageTest('when the video does not play, the camera is turned off', {
+  prepare: page => page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      Object.assign(globalThis, { stream: this.srcObject });
+      return Promise.reject(new DOMException('no', 'AbortError'));
+    };
+  }),
+}, async page => {
+  await page.click('#start');
+  await page.locator('#start').waitFor();
+  assert.deepEqual(await page.evaluate(() => globalThis.stream.getTracks().map(track => track.readyState)), ['ended']);
+});
+
+pageTest('a library that failed to load works after loading the page again', {
+  realModels: true,
+  prepare: fails('ort/ort-wasm-simd-threaded.mjs'),
+}, async page => {
+  await page.click('#start');
+  await see(page, '#status', 'הטעינה נכשלה');
+  await page.unroute('**/ort/ort-wasm-simd-threaded.mjs*');
+  await reload(page);
+  await startCamera(page);
+});
+
+// --- Everything together ---
+
+pageTest('the real models load and look for a person', { realModels: true }, async page => {
+  await startCamera(page);
+  await see(page, '#picture-quality', 'לא רואים אותך'); // the made-up camera shows no one
+  await page.click('#practice');
+  await see(page, '#tip', 'לא ראיתי יד');
+});

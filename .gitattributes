@@ -1,1 +1,10 @@
+# Never convert line endings: it would corrupt the model files on Windows.
 * -text
+
+# Third-party files and data. GitHub collapses them in pull requests.
+mp/** linguist-generated
+ort/** linguist-generated
+demos.json linguist-generated
+tests/face.json linguist-generated
+package-lock.json linguist-generated
+fonts/** linguist-generated
