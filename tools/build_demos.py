@@ -39,9 +39,9 @@ SEEN_WIDTH = 0.72
 PALM = {"index": (0.28, -0.98), "middle": (0.04, -1.02), "ring": (-0.19, -0.95), "pinky": (-0.40, -0.82)}
 LENGTHS = {"index": 0.85, "middle": 0.95, "ring": 0.87, "pinky": 0.68}
 JOINTS = (0, 0.48, 0.78, 1)  # where the joints are along a straight finger
-OPEN_HAND = {
+OPEN_HAND = {  # the palm faces sideways, so the fingers fan out away from the face and the pinky is the lowest
     "thumb": [(0.30, -0.22), (0.62, -0.46), (0.88, -0.66), (1.12, -0.82)],
-    "index": 14, "middle": 3, "ring": -9, "pinky": -24,
+    "index": 10, "middle": -8, "ring": -26, "pinky": -46,
 }
 W_HAND = {  # the thumb holds the pinky down
     "thumb": [(0.30, -0.22), (0.44, -0.46), (0.24, -0.62), (-0.06, -0.62)],
