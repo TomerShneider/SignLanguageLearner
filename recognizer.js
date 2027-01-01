@@ -1,0 +1,174 @@
+// Decides which word was signed, from a run of frames (see points.js).
+import { LEFT_HAND, POINT_COUNT, RIGHT_HAND, isRaised, toFrame } from './points.js';
+
+// How sure we must be to accept a word.
+// p      the model's score for the word, out of all 250 signs it knows
+// share  the word's part out of the scores of the taught words alone
+// Tuned on 125 clips of the taught words and 40 clips of other signs.
+const PRACTICE_LIMITS = { p: 0.05, share: 0.5 }; // we know when the sign starts and ends
+const FREE_LIMITS = { p: 0.2, share: 0.6 }; // we don't, so be stricter
+
+// Practice mode, in milliseconds.
+const WAIT_FOR_HAND = 3500;
+const HAND_DOWN = 600; // the sign is over once the hand has been down this long
+export const MAX_SIGN = 3500;
+
+// Free mode, in milliseconds.
+const WINDOW = 3000;
+const CHECK_EVERY = 270;
+const HAND_LOST = 500;
+const SAME_WORD_PAUSE = 2500;
+
+const handVisible = tracked => Boolean(tracked.leftHandLandmarks || tracked.rightHandLandmarks);
+const handRaised = frame => isRaised(frame, LEFT_HAND) || isRaised(frame, RIGHT_HAND);
+
+// Were both hands up for most of the sign?
+function usesTwoHands(frames) {
+  const signing = frames.filter(handRaised);
+  const both = signing.filter(frame => isRaised(frame, LEFT_HAND) && isRaised(frame, RIGHT_HAND));
+  return both.length > signing.length * 0.6;
+}
+
+// Picks a word from the scores ({ sign: p }), or null when unsure.
+export function decide(scores, words, limits, frames) {
+  const guesses = words.map(word => {
+    const signs = [word.id, ...(word.alsoSeenAs ?? [])];
+    return { word, p: signs.reduce((sum, sign) => sum + scores[sign], 0) };
+  });
+  const total = guesses.reduce((sum, guess) => sum + guess.p, 0);
+  for (const guess of guesses) guess.share = guess.p / total;
+  guesses.sort((a, b) => b.p - a.p);
+
+  const best = guesses[0];
+  // A two-handed sign outside our list must not pass for a one-handed word.
+  const twoHands = usesTwoHands(frames) && !best.word.twoHands;
+  const sure = best.p >= limits.p && best.share >= limits.share;
+  return { word: sure && !twoHands ? best.word : null, guesses, twoHands };
+}
+
+export class Recognizer {
+  constructor(session, labels, words) {
+    this.session = session;
+    this.labels = labels;
+    this.words = words;
+    this.attempt = null; // the practice attempt being recorded
+    this.reset();
+  }
+
+  // Forgets what free mode has seen so far.
+  reset() {
+    this.recent = [];
+    this.lastHand = 0;
+    this.lastCheck = 0;
+    this.candidate = null; // the word found by the previous check
+    this.lastWord = null;
+    this.lastWordTime = 0;
+  }
+
+  get recording() {
+    return this.attempt !== null;
+  }
+
+  // Feed every camera frame here. In free mode this returns a decision now and then, otherwise null.
+  async push(tracked, time) {
+    if (!this.recording) return this.listen(tracked, time);
+    await this.recordFrame(tracked, time);
+    return null;
+  }
+
+  // Runs the model. Returns the probability of each of the 250 signs, as { sign: p }.
+  async score(frames) {
+    const data = new Float32Array(frames.length * POINT_COUNT * 3);
+    frames.forEach((frame, i) => data.set(frame, i * POINT_COUNT * 3));
+    const input = new ort.Tensor('float32', data, [frames.length, POINT_COUNT, 3]);
+    const output = await this.session.run({ [this.session.inputNames[0]]: input });
+    const raw = Array.from(output[this.session.outputNames[0]].data);
+
+    // Softmax: turns the raw scores into probabilities.
+    const max = Math.max(...raw);
+    const powers = raw.map(v => Math.exp(v - max));
+    const total = powers.reduce((sum, v) => sum + v, 0);
+    return Object.fromEntries(powers.map((v, i) => [this.labels[i], v / total]));
+  }
+
+  // --- Practice mode: one attempt, from the hand coming up until it goes down ---
+
+  // Resolves to a decision, or to null if cancel() was called. onStart is called when the hand comes up.
+  record(onStart) {
+    return new Promise(finish => {
+      this.attempt = { finish, onStart, recorded: [], framesWithHand: 0, handUpAt: null, lastRaised: null };
+    });
+  }
+
+  cancel() {
+    this.attempt?.finish(null);
+    this.attempt = null;
+  }
+
+  async recordFrame(tracked, time) {
+    const attempt = this.attempt;
+    const frame = toFrame(tracked);
+    attempt.recorded.push({ time, frame });
+    if (handVisible(tracked)) attempt.framesWithHand++;
+    if (handRaised(frame)) {
+      if (attempt.handUpAt === null) {
+        attempt.handUpAt = time;
+        attempt.onStart();
+      }
+      attempt.lastRaised = time;
+    }
+
+    const startedAt = attempt.recorded[0].time;
+    const isOver = attempt.handUpAt === null
+      ? time - startedAt > WAIT_FOR_HAND
+      : time - attempt.lastRaised > HAND_DOWN || time - attempt.handUpAt > MAX_SIGN;
+    if (!isOver) return;
+
+    this.attempt = null;
+    attempt.finish(await this.judge(attempt));
+  }
+
+  async judge({ recorded, framesWithHand, handUpAt }) {
+    const allFrames = recorded.map(r => r.frame);
+    // Some signs stay low. Without a raised hand, the whole recording counts as the sign.
+    const signStart = handUpAt === null ? 0 : handUpAt - 150;
+    const frames = recorded.filter(r => r.time >= signStart).map(r => r.frame);
+    const duration = recorded.at(-1).time - recorded[0].time;
+    const details = { frames, allFrames, fps: Math.round((recorded.length - 1) / duration * 1000) };
+    if (framesWithHand < 3) return { word: null, guesses: [], noHand: true, ...details };
+
+    // The model does slightly better when it sees the sign both with and without the pause before it.
+    const [sign, everything] = [await this.score(frames), await this.score(allFrames)];
+    const scores = Object.fromEntries(this.labels.map(label => [label, (sign[label] + everything[label]) / 2]));
+    return { ...decide(scores, this.words, PRACTICE_LIMITS, frames), ...details };
+  }
+
+  // --- Free mode: keeps judging the last seconds ---
+
+  async listen(tracked, time) {
+    if (handVisible(tracked)) this.lastHand = time;
+    if (time - this.lastHand > HAND_LOST) {
+      this.recent = [];
+      this.candidate = this.lastWord = null;
+      return null;
+    }
+    this.recent.push({ time, frame: toFrame(tracked) });
+    this.recent = this.recent.filter(r => time - r.time <= WINDOW);
+    if (time - this.lastCheck < CHECK_EVERY || this.recent.length < 8) return null;
+    this.lastCheck = time;
+
+    const frames = this.recent.map(r => r.frame);
+    const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
+    const { word } = decision;
+    const confirmed = word !== null && word === this.candidate; // two checks in a row must agree
+    const justSaid = word === this.lastWord && time - this.lastWordTime <= SAME_WORD_PAUSE;
+    this.candidate = word;
+    if (!confirmed || justSaid) return null;
+
+    this.lastWord = word;
+    this.lastWordTime = time;
+    this.recent = []; // the next word starts clean
+    this.candidate = null;
+    return decision;
+  }
+}

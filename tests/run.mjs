@@ -1,59 +1,133 @@
-// Run with: node tests/run.mjs   (Node 20 or later, nothing to install)
-// Feeds every demo to the real model, so the demos, the word list and the recognition cannot drift apart unnoticed.
-import fs from 'node:fs';
-import vm from 'node:vm';
+// Run with: node tests/run.mjs   (Node 22 or later, nothing to install)
+// Feeds every demo to the real model, so the demos, the words and the recognition cannot drift apart unnoticed.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { ADVICE, advise } from '../advice.js';
+import { describe, poseAt } from '../figure.js';
+import { toFrame } from '../points.js';
+import { Recognizer, decide } from '../recognizer.js';
+import { fillHands, lostHands } from '../tracker.js';
+import { WORDS } from '../words.js';
 
-const root = new URL('..', import.meta.url), read = p => fs.readFileSync(new URL(p, root)), json = p => JSON.parse(read(p));
-globalThis.require ??= createRequire(import.meta.url);
+const root = new URL('..', import.meta.url);
+const read = path => fs.readFileSync(new URL(path, root));
+const readJson = path => JSON.parse(read(path));
+const wordOf = id => WORDS.find(word => word.id === id);
+
+// ONNX Runtime is a browser script that defines a global `ort`, so run it as one.
+globalThis.require = createRequire(import.meta.url);
 vm.runInThisContext(read('ort/ort.wasm.min.js').toString(), { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
-ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = new URL('ort/', root).href; ort.env.wasm.wasmBinary = read('ort/ort-wasm-simd-threaded.wasm');
-const { Recognizer, advise, decide, fillHands, lostHands, pack } = await import(new URL('engine.js', root));
-const { poseAt, traits } = await import(new URL('figure.js', root));
+ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmPaths = new URL('ort/', root).href;
+ort.env.wasm.wasmBinary = read('ort/ort-wasm-simd-threaded.wasm');
 
-const demos = json('demos.json'), face = json('tests/face.json'), words = [...read('index.html').toString().matchAll(/^ {2}\['(\w+)', '/gm)].map(m => m[1]);
+const demos = readJson('demos.json');
 const session = await ort.InferenceSession.create(read('signs.onnx'), { executionProviders: ['wasm'] });
-const rec = new Recognizer(session, json('labels.json'), new Set(words));
+const recognizer = new Recognizer(session, readJson('labels.json'), WORDS);
 
-// A demo frame as the body tracker would report it. The demos hold no face, so an average one is placed around the nose.
-const S = .28;
-function tracked(f) {
-  const cx = (f[11][0] + f[12][0]) / 2, w = Math.hypot(f[11][0] - f[12][0], f[11][1] - f[12][1]), at = p => ({ x: .5 + (p[0] - cx) / w * S, y: .3 + (p[1] - f[0][1]) / w * S, z: 0 });
-  const nose = at(f[0]), hand = i => f[i] ? f.slice(i, i + 21).map(at) : undefined;
-  return { faceLandmarks: face.map(([x, y, z]) => ({ x: nose.x + x * S, y: nose.y + y * S, z: z * S })), poseLandmarks: Array.from({ length: 33 }, (_, i) => at(f[Math.min(i, 24)] || f[0])), leftHandLandmarks: hand(25), rightHandLandmarks: hand(46) };
+// A demo frame, in the form the tracker would return it. The demos hold no face, so an average one is put around the nose.
+const averageFace = readJson('tests/face.json');
+function asTracked(pose) {
+  const SCALE = 0.28; // the width of the shoulders in the picture
+  const [nose, left, right] = [pose[0], pose[11], pose[12]];
+  const centre = (left[0] + right[0]) / 2;
+  const width = Math.hypot(left[0] - right[0], left[1] - right[1]);
+  const place = ([x, y]) => ({ x: 0.5 + (x - centre) / width * SCALE, y: 0.3 + (y - nose[1]) / width * SCALE, z: 0 });
+  const placedNose = place(nose);
+  return {
+    faceLandmarks: averageFace.map(([x, y, z]) => ({ x: placedNose.x + x * SCALE, y: placedNose.y + y * SCALE, z: z * SCALE })),
+    poseLandmarks: Array.from({ length: 33 }, (_, i) => place(pose[Math.min(i, 24)])), // the demos have no legs
+    rightHandLandmarks: pose.slice(25).map(place),
+  };
 }
-async function practise(frames) {
-  rec.reset(); let out, t = 0; rec.record(() => {}).then(r => out = r);
-  for (const f of frames) { if (rec.rec) await rec.push(f, t); t += 50; }
-  while (rec.rec) { await rec.push({ ...frames.at(-1), rightHandLandmarks: undefined, leftHandLandmarks: undefined }, t); t += 50; }
-  await new Promise(r => setTimeout(r)); return out;
+
+// Plays the frames to practice mode, then lowers the hand until it decides.
+async function practise(trackedFrames) {
+  let decision, time = 0;
+  recognizer.record(() => {}).then(result => { decision = result; });
+  const handDown = { ...trackedFrames.at(-1), rightHandLandmarks: undefined };
+  for (let i = 0; recognizer.recording; i++) {
+    await recognizer.push(trackedFrames[i] ?? handDown, time);
+    time += 50;
+  }
+  await null; // lets the promise above deliver
+  return decision;
 }
 
-let failed = 0;
-const test = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + e.message); } };
+let failures = 0;
+async function test(name, check) {
+  try {
+    await check();
+    console.log(`ok    ${name}`);
+  } catch (error) {
+    failures++;
+    console.log(`FAIL  ${name}\n      ${error.message}`);
+  }
+}
 
-await test('every word has a demo', () => { assert.ok(words.length >= 15); for (const w of words) assert.ok(demos[w]?.length > 3, w); });
-for (const w of words) await test(`the ${w} demo is recognised as ${w}`, async () => {
-  const r = await practise(demos[w].map(tracked));
-  assert.equal(r.word, w, `got ${r.word}, saw ${r.top.slice(0, 3).map(g => g.word + ' ' + g.p.toFixed(2))}`);
-  assert.equal(advise(r.frames, w), null);
+for (const word of WORDS) {
+  await test(`the ${word.en} demo is recognised, with nothing to fix`, async () => {
+    const decision = await practise(demos[word.id].map(asTracked));
+    assert.equal(decision.word?.id, word.id);
+    assert.equal(advise(decision.frames, word), null);
+  });
+}
+
+await test('a hand that is held still is told to move', () => {
+  for (const id of ['please', 'happy', 'sleep']) {
+    const middle = demos[id][demos[id].length >> 1];
+    const held = Array(20).fill(toFrame(asTracked(middle)));
+    assert.equal(advise(held, wordOf(id)), ADVICE.still, id);
+  }
 });
-await test('a held hand is told to move', () => { for (const w of ['please', 'happy', 'sleep']) { const f = pack(tracked(demos[w][demos[w].length >> 1])); assert.equal(advise(Array(20).fill(f), w), 'still', w); } });
-await test('a hand at the chin is told to go up for DAD', () => assert.equal(advise(demos.mom.map(f => pack(tracked(f))), 'dad'), 'low'));
-await test('a two-handed sign is not taken for a one-handed word', () => {
-  const both = demos.mom.map(f => { const r = tracked(f); r.leftHandLandmarks = r.rightHandLandmarks; return pack(r); });
-  assert.equal(decide([{ word: 'mom', p: .9 }], new Set(words), .05, .5, both).word, null);
+
+await test('a hand at the chin is told to go up for DAD', () => {
+  const frames = demos.mom.map(pose => toFrame(asTracked(pose)));
+  assert.equal(advise(frames, wordOf('dad')), ADVICE.low);
 });
-await test('a lost hand is put back only on a wrist nearby', () => {
-  const r = tracked(demos.mom[5]), h = r.rightHandLandmarks; r.rightHandLandmarks = undefined; r.poseLandmarks[16] = { ...h[0] };
-  assert.deepEqual(lostHands(r).map(s => s[0]), ['rightHandLandmarks']);
-  fillHands(r, [h.map(p => ({ ...p, x: p.x + .4 }))]); assert.equal(r.rightHandLandmarks, undefined);
-  fillHands(r, [h]); assert.equal(r.rightHandLandmarks, h);
+
+await test('a two-handed sign does not pass for a one-handed word', () => {
+  const frames = demos.mom.map(pose => {
+    const tracked = asTracked(pose);
+    return toFrame({ ...tracked, leftHandLandmarks: tracked.rightHandLandmarks });
+  });
+  const scores = Object.fromEntries(readJson('labels.json').map(label => [label, label === 'mom' ? 1 : 0]));
+  const decision = decide(scores, WORDS, { p: 0.05, share: 0.5 }, frames);
+  assert.equal(decision.twoHands, true);
+  assert.equal(decision.word, null);
 });
-await test('nothing in view gives no word', async () => { const none = { poseLandmarks: undefined }; assert.equal((await practise(Array(30).fill(none))).why, 'hand'); });
-await test('the drawing always has a full pose', () => {
-  for (const w of words) { traits(demos[w]); for (let t = 0; t < 8; t += .03) { const f = poseAt(demos[w], w, t, 11); assert.equal(f.length, 67); for (const p of f) if (p) assert.ok(p.every(Number.isFinite), w + ' ' + t); } }
+
+await test('a hand that was found again goes only to a wrist nearby', () => {
+  const tracked = asTracked(demos.mom[5]);
+  const hand = tracked.rightHandLandmarks;
+  tracked.rightHandLandmarks = undefined;
+  tracked.poseLandmarks[16] = hand[0];
+  assert.deepEqual(lostHands(tracked).map(side => side.key), ['rightHandLandmarks']);
+
+  fillHands(tracked, [hand.map(p => ({ ...p, x: p.x + 0.4 }))]);
+  assert.equal(tracked.rightHandLandmarks, undefined);
+  fillHands(tracked, [hand]);
+  assert.equal(tracked.rightHandLandmarks, hand);
 });
-console.log(failed ? `\n${failed} failed` : '\nall passed'); process.exit(failed ? 1 : 0);
+
+await test('without anyone in view there is no word', async () => {
+  const decision = await practise([{}]);
+  assert.equal(decision.noHand, true);
+});
+
+await test('the drawing has a complete pose at every moment', () => {
+  for (const word of WORDS) {
+    const frames = demos[word.id];
+    describe(frames);
+    for (let seconds = 0; seconds < 8; seconds += 0.03) {
+      const pose = poseAt(frames, seconds, 11, word.repeat);
+      assert.equal(pose.length, 46);
+      assert.ok(pose.flat().every(Number.isFinite), `${word.id} after ${seconds} seconds`);
+    }
+  }
+});
+
+console.log(failures ? `\n${failures} failed` : '\nall passed');
+process.exit(failures ? 1 : 0);

@@ -1,107 +1,251 @@
 // Draws the demo: a person seen from the front, moving like a real signer who was recorded.
-// A frame is 67 points: 25 of the body, 21 of the left hand, 21 of the right hand. A missing point is null.
-const LEFT = 25, RIGHT = 46;
-const INK = '#1d1830', SKIN = '#ffd02e', SHADE = '#f2b705', PALM = '#ff9dbd', BACK = '#d81e5b', SHIRT = '#4b4470';
-const FINGERS = [[17, 18, 19, 20], [13, 14, 15, 16], [9, 10, 11, 12], [5, 6, 7, 8]], THUMB = [1, 2, 3, 4], PALM_EDGE = [0, 1, 5, 9, 13, 17];
-// These are signed as a repeated movement, while the recording holds a single one.
-const TWICE = new Set(['yes', 'water']);
-const RAISE = 5; // how many frames it takes the hand to come up, and to go down again
+//
+// A recording is a list of frames. A frame is a list of [x, y] points: 25 of the body, then 21 of the right hand.
+// The numbers follow MediaPipe: https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+const NOSE = 0, EYES = [2, 5], MOUTH = [9, 10];
+const LEFT_SHOULDER = 11, RIGHT_SHOULDER = 12, LEFT_ELBOW = 13, RIGHT_ELBOW = 14, LEFT_WRIST = 15;
+const HAND = 25; // the hand's first point, which is the wrist
 
-const ease = t => t * t * (3 - 2 * t);
-const mix = (p, q, t) => p && q ? [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] : p || q;
-const spline = (a, b, c, d, t) => {
-  if (!b || !c) return b || c;
-  a = a || b; d = d || c;
-  return [0, 1].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t));
-};
-const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+// Points within the hand.
+const INDEX_BASE = 5, MIDDLE_BASE = 9, PINKY_BASE = 17;
+const PALM = [0, 1, 5, 9, 13, 17];
+const THUMB = [1, 2, 3, 4];
+const FINGERS = [[17, 18, 19, 20], [13, 14, 15, 16], [9, 10, 11, 12], [5, 6, 7, 8]]; // pinky first, index on top
 
-// The pose at a moment between two recorded frames, on a smooth curve through them.
-function between(F, pos) {
-  const n = F.length, i = Math.max(0, Math.min(n - 1, Math.floor(pos))), at = k => F[Math.max(0, Math.min(n - 1, k))], t = Math.min(1, Math.max(0, pos - i));
-  return at(i).map((_, p) => spline(at(i - 1)[p], at(i)[p], at(i + 1)[p], at(i + 2)[p], t));
-}
+const INK = '#1d1830';
+const SKIN = '#ffd02e';
+const NECK = '#f2b705';
+const SHIRT = '#4b4470';
+const PALM_COLOUR = '#ff9dbd'; // these two are explained under the demo
+const BACK_COLOUR = '#d81e5b';
+const NAIL = '#ffe1ea';
 
-// The same pose with the signing arm lowered: up = 1 is the pose itself, up = 0 is the arm hanging down.
-function lowered(f, up) {
-  if (up >= 1 || !f[RIGHT]) return f;
-  const g = f.slice(), S = f[12], w = dist(f[11], f[12]), side = Math.sign(f[12][0] - f[11][0]), wrist = f[RIGHT];
-  const rest = [S[0] + side * w * .22, S[1] + w * 1.55], W = mix(rest, wrist, up);
-  const dir = Math.atan2(f[RIGHT + 9][1] - wrist[1], f[RIGHT + 9][0] - wrist[0]);
-  let turn = Math.PI / 2 - dir; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - up);
-  const c = Math.cos(turn), s = Math.sin(turn);
-  for (let i = 0; i < 21; i++) { const p = f[RIGHT + i]; if (p) { const x = p[0] - wrist[0], y = p[1] - wrist[1]; g[RIGHT + i] = [W[0] + x * c - y * s, W[1] + x * s + y * c]; } }
-  g[14] = mix([S[0] + side * w * .2, S[1] + w * .8], f[14], up); g[16] = W;
-  return g;
-}
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const between = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const middle = (a, b) => between(a, b, 0.5);
+const ease = t => t * t * (3 - 2 * t); // starts and ends gently
 
-// One full showing: the arm comes up, signs, and goes down. Returns the pose for a time in seconds.
-export function poseAt(F, word, seconds, fps) {
-  const n = F.length, times = TWICE.has(word) ? 2 : 1, link = 2, sign = (n - 1) * times + link * (times - 1), hold = fps * .35, rest = fps * .5;
-  let t = (Math.max(0, seconds) * fps) % (RAISE + sign + hold + RAISE + rest);
-  if (t < RAISE) return lowered(F[0], ease(t / RAISE));
+// ---------- Movement ----------
+
+const RAISE = 5; // how many frames the arm takes to come up, and to go down again
+const LINK = 2; // and to get back to the start when the sign is repeated
+
+// The pose after a number of seconds. The demo loops: the arm comes up, signs, holds, goes down and rests.
+export function poseAt(frames, seconds, fps, repeat = false) {
+  const first = frames[0], last = frames.at(-1);
+  const once = frames.length - 1;
+  const signing = repeat ? once + LINK + once : once;
+  const hold = fps * 0.35;
+  const rest = fps * 0.5;
+
+  let t = Math.max(0, seconds * fps) % (RAISE + signing + hold + RAISE + rest);
+  if (t < RAISE) return lowerArm(first, 1 - ease(t / RAISE));
   t -= RAISE;
-  if (t < sign) {
-    const lap = n - 1 + link, u = t % lap;
-    return u <= n - 1 ? between(F, u) : F[n - 1].map((p, i) => mix(p, F[0][i], ease((u - n + 1) / link)));
+  if (t < signing) {
+    const u = t % (once + LINK);
+    if (u <= once) return smoothFrame(frames, u);
+    return last.map((point, i) => between(point, first[i], ease((u - once) / LINK)));
   }
-  t -= sign;
-  if (t < hold) return F[n - 1];
-  return lowered(F[n - 1], 1 - ease(Math.min(1, (t - hold) / RAISE)));
+  t -= signing;
+  if (t < hold) return last;
+  return lowerArm(last, ease(Math.min(1, (t - hold) / RAISE)));
 }
 
-// What stays the same through a recording: how big the head is next to the shoulders, and which side of the hand faces us.
-// The side is decided once per sign, because a hand seen edge-on would otherwise flicker between the two.
-const known = new WeakMap();
-export function traits(F) {
-  if (known.has(F)) return known.get(F);
-  const heads = F.map(f => ((f[9][1] + f[10][1]) - (f[2][1] + f[5][1])) / 2 / dist(f[11], f[12]) * 4.57).sort((a, b) => a - b);
-  let side = 0;
-  for (const f of F) if (f[RIGHT]) { const [w, a, b] = [0, 5, 17].map(i => f[RIGHT + i]); side += (a[0] - w[0]) * (b[1] - w[1]) - (a[1] - w[1]) * (b[0] - w[0]); }
-  const t = { head: Math.max(1, Math.min(1.25, heads[heads.length >> 1])), palm: side < 0 };
-  known.set(F, t); return t;
+// The pose at a moment between recorded frames, on a smooth curve through them (a Catmull-Rom spline).
+function smoothFrame(frames, position) {
+  const i = Math.floor(position), t = position - i;
+  const frameAt = k => frames[Math.max(0, Math.min(frames.length - 1, k))];
+  const [before, from, to, after] = [frameAt(i - 1), frameAt(i), frameAt(i + 1), frameAt(i + 2)];
+  const curve = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3);
+  return from.map((_, p) => [0, 1].map(axis => curve(before[p][axis], from[p][axis], to[p][axis], after[p][axis])));
 }
 
-export function draw(d, W, H, f, { head, palm }) {
-  d.clearRect(0, 0, W, H);
-  if (!f[11] || !f[12] || !f[0]) return;
-  const cx = (f[11][0] + f[12][0]) / 2, w = dist(f[11], f[12]), S = Math.min(H / 2.7, W / 2.3), top = S * .82, K = S * head;
-  // Mirrored, so the learner copies it as in a mirror. The nose sits at a fixed height; one unit is a shoulder width.
-  const P = p => [W / 2 - (p[0] - cx) / w * S, top + (p[1] - f[0][1]) / w * S];
-  d.lineCap = d.lineJoin = 'round';
-  const path = pts => { d.beginPath(); pts.forEach((p, i) => i ? d.lineTo(...p) : d.moveTo(...p)); };
-  const tube = (pts, width, color, edge = 3) => { path(pts); d.lineWidth = width + edge * 2; d.strokeStyle = INK; d.stroke(); d.lineWidth = width; d.strokeStyle = color; d.stroke(); };
-  const nose = P(f[0]), L = P(f[11]), R = P(f[12]);
+// The same pose with the signing arm lowered: 0 leaves it as it is, 1 lets it hang down.
+function lowerArm(pose, amount) {
+  const shoulder = pose[RIGHT_SHOULDER], wrist = pose[HAND];
+  const width = distance(pose[LEFT_SHOULDER], shoulder);
+  const outward = Math.sign(shoulder[0] - pose[LEFT_SHOULDER][0]);
+  const hanging = (out, down) => [shoulder[0] + outward * width * out, shoulder[1] + width * down];
 
-  // neck and shirt
-  const collar = [(L[0] + R[0]) / 2, (L[1] + R[1]) / 2 - S * .09], in1 = (R[0] - L[0]) * .1;
-  tube([[nose[0], nose[1] + K * .2], collar], S * .2, SHADE);
-  d.beginPath(); d.moveTo(...L); d.quadraticCurveTo(L[0] + in1 * 1.5, L[1] - S * .03, collar[0] - S * .14, collar[1]); d.quadraticCurveTo(collar[0], collar[1] + S * .12, collar[0] + S * .14, collar[1]);
-  d.quadraticCurveTo(R[0] - in1 * 1.5, R[1] - S * .03, ...R); d.lineTo(R[0] - in1, H + 20); d.lineTo(L[0] + in1, H + 20); d.closePath();
-  d.lineWidth = S * .1 + 6; d.strokeStyle = INK; d.stroke(); d.lineWidth = S * .1; d.strokeStyle = d.fillStyle = SHIRT; d.fill(); d.stroke();
+  const lowered = [...pose];
+  lowered[RIGHT_ELBOW] = between(pose[RIGHT_ELBOW], hanging(0.2, 0.8), amount);
+  const newWrist = between(wrist, hanging(0.22, 1.55), amount);
 
-  // the resting arm, then the head, then the signing arm in front
-  const arm = (s, e, h) => { if (!f[s] || !f[e] || !h) return; tube([P(f[s]), P(f[e]), P(h)], S * .13, SHIRT, 2.5); };
-  arm(11, 13, f[LEFT] || f[15]);
-  const [x, y] = nose, eyes = [f[2], f[5]].filter(Boolean).map(P), mouth = [f[9], f[10]].filter(Boolean).map(P);
-  d.fillStyle = SKIN; d.strokeStyle = INK; d.lineWidth = 3;
-  for (const s of [-1, 1]) { d.beginPath(); d.ellipse(x + s * K * .215, y - K * .03, K * .04, K * .065, 0, 0, 7); d.fill(); d.stroke(); }
-  d.beginPath(); d.ellipse(x, y - K * .015, K * .215, K * .3, 0, 0, 7); d.fill(); d.stroke();
-  d.fillStyle = INK; d.beginPath(); d.ellipse(x, y - K * .015, K * .222, K * .307, 0, Math.PI * 1.08, Math.PI * 1.92); d.quadraticCurveTo(x, y - K * .27, x - K * .215, y - K * .09); d.fill();
-  for (const e of eyes) { d.beginPath(); d.arc(...e, K * .02, 0, 7); d.fill(); }
-  d.lineWidth = 2.5; path([[x, y - K * .03], [x - K * .02, y + K * .02], [x + K * .01, y + K * .025]]); d.stroke();
-  if (mouth.length === 2) { const m = [(mouth[0][0] + mouth[1][0]) / 2, (mouth[0][1] + mouth[1][1]) / 2]; d.beginPath(); d.moveTo(...mouth[0]); d.quadraticCurveTo(m[0], m[1] + K * .025, ...mouth[1]); d.stroke(); }
-  arm(12, 14, f[RIGHT] || f[16]);
-  for (const at of [LEFT, RIGHT]) if (f[at]) hand(f.slice(at, at + 21));
-
-  function hand(h) {
-    if (h.some(p => !p)) return;
-    const q = h.map(P), color = palm ? PALM : BACK, th = S * .062;
-    const middle = () => { path(PALM_EDGE.map(i => q[i])); d.closePath(); d.lineWidth = S * .05 + 6; d.strokeStyle = INK; d.stroke(); d.lineWidth = S * .05; d.strokeStyle = d.fillStyle = color; d.fill(); d.stroke(); };
-    const finger = c => { tube(c.map(i => q[i]), th, color); if (!palm && dist(q[c[3]], q[0]) > dist(q[c[1]], q[0])) { d.fillStyle = '#ffe1ea'; d.beginPath(); d.arc(...q[c[3]], th * .3, 0, 7); d.fill(); } };
-    const root = i => { d.lineWidth = th; d.strokeStyle = color; const c = [(q[0][0] + q[9][0]) / 2, (q[0][1] + q[9][1]) / 2]; path([q[i], mix(q[i], c, .3)]); d.stroke(); };
-    // Seen from the palm, curled fingers and the thumb lie in front of the palm. Seen from the back, they are hidden behind it.
-    if (palm) { middle(); FINGERS.forEach(c => { finger(c); root(c[0]); }); finger(THUMB); root(1); }
-    else { finger(THUMB); FINGERS.forEach(finger); middle(); }
+  // Turn the hand around the wrist, the shorter way, until the fingers point down.
+  const knuckle = pose[HAND + MIDDLE_BASE];
+  const toDown = Math.PI / 2 - Math.atan2(knuckle[1] - wrist[1], knuckle[0] - wrist[0]);
+  const turn = Math.atan2(Math.sin(toDown), Math.cos(toDown)) * amount;
+  for (let i = HAND; i < pose.length; i++) {
+    const dx = pose[i][0] - wrist[0], dy = pose[i][1] - wrist[1];
+    lowered[i] = [
+      newWrist[0] + dx * Math.cos(turn) - dy * Math.sin(turn),
+      newWrist[1] + dx * Math.sin(turn) + dy * Math.cos(turn),
+    ];
   }
+  return lowered;
+}
+
+// ---------- Drawing ----------
+
+// What stays the same through a recording.
+// headSize       compared with an average person of the same shoulder width
+// palmFacesUs    decided once per sign, because a hand seen from its edge would flicker between the two colours
+export function describe(frames) {
+  const faceHeights = frames.map(f => {
+    const face = middle(f[MOUTH[0]], f[MOUTH[1]])[1] - middle(f[EYES[0]], f[EYES[1]])[1];
+    return face / distance(f[LEFT_SHOULDER], f[RIGHT_SHOULDER]);
+  }).sort((a, b) => a - b);
+  const headSize = faceHeights[faceHeights.length >> 1] * 4.57;
+
+  // The sign of this cross product tells on which side of the index finger the pinky is.
+  const side = frames.reduce((sum, f) => {
+    const [wrist, index, pinky] = [f[HAND], f[HAND + INDEX_BASE], f[HAND + PINKY_BASE]];
+    return sum + (index[0] - wrist[0]) * (pinky[1] - wrist[1]) - (index[1] - wrist[1]) * (pinky[0] - wrist[0]);
+  }, 0);
+
+  return { headSize: Math.max(1, Math.min(1.25, headSize)), palmFacesUs: side < 0 };
+}
+
+export function draw(ctx, width, height, pose, { headSize, palmFacesUs }) {
+  // Everything is measured in shoulder widths. The nose stays at a fixed height.
+  const unit = Math.min(height / 2.7, width / 2.3);
+  const centre = middle(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER])[0];
+  const shoulders = distance(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER]);
+  const points = pose.map(([x, y]) => [
+    width / 2 - (x - centre) / shoulders * unit, // mirrored, so the learner copies it as in a mirror
+    unit * 0.82 + (y - pose[NOSE][1]) / shoulders * unit,
+  ]);
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  drawBody(ctx, points, unit, unit * headSize, height);
+  drawArm(ctx, [points[LEFT_SHOULDER], points[LEFT_ELBOW], points[LEFT_WRIST]], unit);
+  drawHead(ctx, points, unit * headSize);
+  drawArm(ctx, [points[RIGHT_SHOULDER], points[RIGHT_ELBOW], points[HAND]], unit);
+  drawHand(ctx, points.slice(HAND), unit, palmFacesUs);
+}
+
+function drawBody(ctx, points, unit, head, bottom) {
+  const nose = points[NOSE], left = points[LEFT_SHOULDER], right = points[RIGHT_SHOULDER];
+  const [x, shoulderY] = middle(left, right);
+  const collarY = shoulderY - unit * 0.09;
+  drawTube(ctx, [[nose[0], nose[1] + head * 0.2], [x, collarY]], unit * 0.2, NECK);
+
+  const slope = (right[0] - left[0]) * 0.15, waist = (right[0] - left[0]) * 0.1, collar = unit * 0.14;
+  ctx.beginPath();
+  ctx.moveTo(...left);
+  ctx.quadraticCurveTo(left[0] + slope, left[1] - unit * 0.03, x - collar, collarY);
+  ctx.quadraticCurveTo(x, collarY + unit * 0.12, x + collar, collarY);
+  ctx.quadraticCurveTo(right[0] - slope, right[1] - unit * 0.03, ...right);
+  ctx.lineTo(right[0] - waist, bottom + 20);
+  ctx.lineTo(left[0] + waist, bottom + 20);
+  ctx.closePath();
+  fillWithOutline(ctx, unit * 0.1, SHIRT);
+}
+
+function drawArm(ctx, joints, unit) {
+  drawTube(ctx, joints, unit * 0.13, SHIRT, 2.5);
+}
+
+function drawHead(ctx, points, size) {
+  const [x, y] = points[NOSE];
+  ctx.fillStyle = SKIN;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  const shape = (...ellipse) => {
+    ctx.beginPath();
+    ctx.ellipse(...ellipse, 0, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  };
+  shape(x - size * 0.215, y - size * 0.03, size * 0.04, size * 0.065); // ears
+  shape(x + size * 0.215, y - size * 0.03, size * 0.04, size * 0.065);
+  shape(x, y - size * 0.015, size * 0.215, size * 0.3);
+
+  ctx.fillStyle = INK;
+  ctx.beginPath(); // hair
+  ctx.ellipse(x, y - size * 0.015, size * 0.222, size * 0.307, 0, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.quadraticCurveTo(x, y - size * 0.27, x - size * 0.215, y - size * 0.09);
+  ctx.fill();
+  for (const eye of EYES) drawDot(ctx, points[eye], size * 0.02, INK);
+
+  ctx.lineWidth = 2.5;
+  tracePath(ctx, [[x, y - size * 0.03], [x - size * 0.02, y + size * 0.02], [x + size * 0.01, y + size * 0.025]]); // nose
+  ctx.stroke();
+  const [from, to] = MOUTH.map(i => points[i]);
+  const [mouthX, mouthY] = middle(from, to);
+  ctx.beginPath();
+  ctx.moveTo(...from);
+  ctx.quadraticCurveTo(mouthX, mouthY + size * 0.025, ...to);
+  ctx.stroke();
+}
+
+function drawHand(ctx, hand, unit, palmFacesUs) {
+  const colour = palmFacesUs ? PALM_COLOUR : BACK_COLOUR;
+  const thickness = unit * 0.062;
+
+  const drawPalm = () => {
+    tracePath(ctx, PALM.map(i => hand[i]));
+    ctx.closePath();
+    fillWithOutline(ctx, unit * 0.05, colour);
+  };
+  const drawFinger = finger => drawTube(ctx, finger.map(i => hand[i]), thickness, colour);
+
+  if (palmFacesUs) {
+    // Curled fingers and the thumb lie in front of the palm.
+    drawPalm();
+    for (const finger of [...FINGERS, THUMB]) {
+      drawFinger(finger);
+      // Cover the outline where the finger grows out of the palm.
+      const base = hand[finger[0]], palmCentre = middle(hand[0], hand[MIDDLE_BASE]);
+      tracePath(ctx, [base, between(base, palmCentre, 0.3)]);
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle = colour;
+      ctx.stroke();
+    }
+  } else {
+    // From the back, the palm hides them. Nails are seen only on fingers that are not curled.
+    for (const finger of [THUMB, ...FINGERS]) {
+      drawFinger(finger);
+      const [, joint, , tip] = finger.map(i => hand[i]);
+      if (distance(tip, hand[0]) > distance(joint, hand[0])) drawDot(ctx, tip, thickness * 0.3, NAIL);
+    }
+    drawPalm();
+  }
+}
+
+// ---------- Shapes ----------
+
+function tracePath(ctx, points) {
+  ctx.beginPath();
+  for (const point of points) ctx.lineTo(...point);
+}
+
+// A thick line with rounded ends and an outline.
+function drawTube(ctx, points, thickness, colour, outline = 3) {
+  tracePath(ctx, points);
+  ctx.lineWidth = thickness + outline * 2;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.lineWidth = thickness;
+  ctx.strokeStyle = colour;
+  ctx.stroke();
+}
+
+// Fills the current path, with corners rounded by `roundness` and an outline.
+function fillWithOutline(ctx, roundness, colour) {
+  ctx.lineWidth = roundness + 6;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.lineWidth = roundness;
+  ctx.strokeStyle = ctx.fillStyle = colour;
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawDot(ctx, point, radius, colour) {
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.arc(...point, radius, 0, 2 * Math.PI);
+  ctx.fill();
 }

@@ -1,234 +1,80 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>לומדים לסמן</title>
-<meta name="claude:search" content="A Hebrew practice page for American Sign Language. The camera watches you sign one of 15 everyday words, recognises it and pops the word up on screen. A moving stick figure shows how each sign is made. Practice mode asks for a word; free mode names whatever you sign.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;900&display=swap">
-<style>
-/* Classroom poster: sunny yellow field, ink figure, one hot pink accent. Same palette in both themes. */
-:root{color-scheme:light;--sun:#ffd02e;--ink:#1d1830;--pink:#d81e5b;--paper:#fff}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--sun);color:var(--ink);font:16px/1.5 Rubik,Arial,sans-serif;overflow-x:clip}
-button{font:600 16px Rubik,Arial,sans-serif;min-height:44px;padding:8px 18px;border:2px solid var(--ink);border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
-button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
-button.main,button[aria-pressed=true]{background:var(--ink);color:#fff}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
-<style>
-header{max-width:1180px;margin:auto;padding:16px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
-h1{font-size:32px;line-height:1.05;font-weight:900;margin:0}.modes{display:flex;gap:8px}
-main{max-width:1180px;margin:auto;padding:0 16px 20px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
-@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}.learn{order:-1}}
-.stage{position:relative;aspect-ratio:1;background:var(--ink);border-radius:20px;overflow:hidden;color:#fff}
-#cam{width:100%;height:100%;display:block;transform:scaleX(-1)}
-.start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
-.start p{margin:0;max-width:36ch}.start button{background:var(--sun);border-color:var(--sun);color:var(--ink);font-size:19px;padding:12px 28px}
-#pop{position:absolute;inset:auto 0 0;padding:22px 16px;background:var(--pink);text-align:center;line-height:1}
-#pop b{display:block;font-size:clamp(48px,9vw,96px);font-weight:900;direction:ltr}#pop span{font-size:24px;font-weight:600}
-#pop.go{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:translateY(60%) scale(.8)}}
-#count3{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(110px,24vw,220px);font-weight:900;color:var(--sun);text-shadow:0 4px 0 var(--ink)}
-#recbar{position:absolute;inset:auto 0 0;height:18px;background:#1d1830aa}#recbar i{display:block;height:100%;width:0;background:var(--pink)}
-#tip{position:absolute;inset:12px 12px auto;margin:0;padding:8px 14px;border-radius:10px;background:var(--ink);text-align:center}
-</style>
-<header><h1>לומדים לסמן</h1><div class="modes" role="group" aria-label="מצב">
-<button id="m-practice" aria-pressed="true">תרגול</button><button id="m-free" aria-pressed="false">חופשי</button></div></header>
-<main><div><section class="stage" aria-label="מצלמה"><canvas id="cam" width="480" height="480"></canvas>
-<div class="start" id="start"><p id="msg">המצלמה מזהה את הסימן שלך ומקפיצה את המילה. הווידאו נשאר במחשב שלך ולא נשמר.</p><button id="on">הפעלת מצלמה</button></div>
-<p id="tip" role="status" hidden></p><div id="count3" aria-hidden="true" hidden></div><div id="recbar" hidden><i></i></div><div id="pop" aria-live="polite" hidden><b></b><span></span></div></section><p id="see" role="status"></p></div>
-<style>
-.learn{display:flex;flex-direction:column;gap:12px}
-.word{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.word b{font-size:52px;line-height:1.05;font-weight:900;direction:ltr}.word span{font-size:24px;font-weight:600}
-#demo{width:100%;flex:1;min-height:240px;height:300px;background:var(--paper);border-radius:20px;display:block}
-#go{background:var(--pink);border-color:var(--pink);color:#fff;font-size:20px;padding:12px}
-.guess{display:grid;gap:6px;background:var(--paper);border-radius:14px;padding:12px 14px}.guess h2{font-size:16px;margin:0}
-.guess div{display:grid;grid-template-columns:9.5em 1fr 3em;gap:10px;align-items:center;font-size:15px}.guess i{height:12px;border-radius:6px;background:var(--ink);min-width:2px}.guess div.want i{background:var(--pink)}
-.key{margin:0;font-size:14px;display:flex;gap:6px;align-items:center}.key i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink)}.key .palm{background:#ff9dbd}.key .back{background:#d81e5b;margin-inline-start:12px}
-.how{margin:0;font-size:17px;max-width:60ch}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row a{color:var(--ink);font-weight:600;padding:10px 6px}
-</style>
-<section class="learn"><button id="go" hidden>התחל תרגול</button><div class="word"><b id="w-en"></b><span id="w-he"></span></div><canvas id="demo" role="img" aria-label="הדגמה של הסימן"></canvas>
-<section class="guess" id="guess" aria-live="polite" hidden></section><p class="key"><i class="palm"></i>כף היד <i class="back"></i>גב היד</p><p class="how" id="how"></p><div class="row"><button class="main" id="next">המילה הבאה</button><button id="slow" aria-pressed="false">הילוך איטי</button><a id="real" target="_blank" rel="noopener">סרטון של אדם אמיתי</a></div></section></main>
-<style>
-.tries{max-width:1180px;margin:auto;padding:0 16px 16px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.tries small{font-size:14px}
-#see{margin:8px 0 0;font-weight:600}
-.said{max-width:1180px;margin:auto;padding:0 16px 16px}.said div{display:flex;gap:10px;align-items:center;background:var(--paper);border-radius:14px;padding:8px 8px 8px 14px}
-#line{flex:1;direction:ltr;text-align:left;font-size:22px;font-weight:600;padding-inline:12px;overflow-wrap:anywhere}
-.all{background:var(--ink);color:#fff}.all>div{max-width:1180px;margin:auto;padding:24px 16px 40px}.all h2{font-size:22px;margin:0 0 12px}
-#chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
-#chips button{border-color:#ffffff55;color:#fff;text-align:start;padding:8px 12px;line-height:1.25}#chips small{display:block;font-size:14px;font-weight:400}
-#chips button.done{border-color:var(--sun);color:var(--sun)}#chips button[aria-current=true]{background:var(--sun);color:var(--ink);border-color:var(--sun)}
-.all p{font-size:14px;margin:20px 0 0;max-width:75ch}.all a{color:var(--sun)}
-</style>
-<section class="tries" id="tries" hidden><span id="tries-n"></span><button id="export">שמירת קובץ לשיפור הזיהוי</button><button id="forget">מחיקה</button><small>נקודות של הגוף והפנים בלבד, בלי וידאו.</small></section>
-<section class="said" id="said" hidden><div><span id="line"></span><button id="clear">ניקוי</button></div></section>
-<section class="all"><div><h2 id="count"></h2><div id="chips"></div>
-<p>שפת סימנים אמריקאית (ASL), לא ישראלית. ההדגמות הן תנועות של מסמנים אמיתיים מתוך <span dir="ltr">Google Isolated Sign Language Recognition (CC BY 4.0)</span>. מודל הזיהוי: <span dir="ltr">hoyso48 (MIT)</span>, מעקב גוף: <span dir="ltr">MediaPipe (Apache 2.0)</span>.</p></div></section>
-<script src="ort/ort.wasm.min.js"></script><script src="mp/holistic.js"></script><script src="mp/hands.js"></script>
-<script type="module">
-import { loadEngine, advise, DARK } from './engine.js';
-import { draw, poseAt, traits } from './figure.js';
-const $ = i => document.getElementById(i);
-const WORDS = [
-  ['hello', 'HELLO', 'שלום', 'יד שטוחה ליד המצח, ואז מרחיקים אותה החוצה, כמו הצדעה.'],
-  ['thankyou', 'THANK YOU', 'תודה', 'יד שטוחה, קצות האצבעות נוגעים בסנטר, והיד יורדת קדימה.'],
-  ['please', 'PLEASE', 'בבקשה', 'כף יד פתוחה על החזה, בתנועה סיבובית.'],
-  ['yes', 'YES', 'כן', 'אגרוף שמהנהן למעלה ולמטה, כמו ראש. כמה פעמים.'],
-  ['no', 'NO', 'לא', 'האצבע המורה והאמה נסגרות יחד על האגודל.'],
-  ['mom', 'MOM', 'אמא', 'יד פתוחה, האגודל נוגע בסנטר.'],
-  ['dad', 'DAD', 'אבא', 'אותה יד פתוחה, אבל האגודל נוגע במצח.'],
-  ['bye', 'BYE', 'ביי', 'יד פתוחה, האצבעות מתקפלות ונפתחות.'],
-  ['drink', 'DRINK', 'לשתות', 'מחזיקים כוס דמיונית ומטים אותה אל הפה.'],
-  ['water', 'WATER', 'מים', 'שלוש אצבעות זקופות (W), והאצבע המורה נוגעת בסנטר פעמיים.'],
-  ['hungry', 'HUNGRY', 'רעב', 'היד בצורת C, יורדת פעם אחת מהחזה אל הבטן.'],
-  ['happy', 'HAPPY', 'שמח', 'כף היד מלטפת את החזה כלפי מעלה, פעמיים.'],
-  ['sad', 'SAD', 'עצוב', 'יד פתוחה מול הפנים יורדת למטה, וגם הפנים עצובות. אפשר גם בשתי ידיים.'],
-  ['home', 'HOME', 'בית', 'קצות האצבעות צמודים לאגודל, נוגעים בלחי ליד הפה ואז שוב קרוב לאוזן.'],
-  ['sleep', 'SLEEP', 'לישון', 'יד פתוחה מול הפנים יורדת אל הסנטר, והאצבעות נסגרות אל האגודל. עוצמים עיניים.'],
-].map(([id, en, he, how]) => ({ id, en, he, how }));
-const LOOKUP = { thankyou: 'thank-you', bye: 'goodbye' };
-const byId = Object.fromEntries(WORDS.map(w => [w.id, w]));
-let mode = 'practice', cur = WORDS[0], done = new Set(), said = [], slow = false, demos = null, demoT = performance.now(), E = null, running = 0, tipTimer = 0, popTimer = 0;
-try { done = new Set(JSON.parse(localStorage.getItem('signs-done') || '[]').filter(w => byId[w])); } catch {}
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>לומדים לסמן</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>לומדים לסמן</h1>
+    <div class="modes" role="group" aria-label="מצב">
+      <button id="practice-mode">תרגול</button>
+      <button id="free-mode">חופשי</button>
+    </div>
+  </header>
 
-$('chips').innerHTML = WORDS.map(w => `<button id="c-${w.id}"><span dir="ltr">${w.en}</span><small>${w.he}</small></button>`).join('');
-WORDS.forEach(w => $('c-' + w.id).onclick = () => { pick(w); scrollTo({ top: 0, behavior: 'smooth' }); });
-function pick(w) {
-  cur = w; demoT = performance.now(); $('w-en').textContent = w.en; $('w-he').textContent = w.he; $('how').textContent = w.how; $('real').href = 'https://www.signasl.org/sign/' + (LOOKUP[w.id] || w.id); paint();
-}
-function paint() {
-  for (const w of WORDS) { const b = $('c-' + w.id); b.className = done.has(w.id) ? 'done' : ''; b.setAttribute('aria-current', w === cur); }
-  $('count').textContent = done.size ? `הצלחת ${done.size} מתוך ${WORDS.length} מילים` : `${WORDS.length} המילים הראשונות`;
-  $('said').hidden = mode !== 'free'; $('line').textContent = said.join('  ');
-  $('m-practice').setAttribute('aria-pressed', mode === 'practice'); $('m-free').setAttribute('aria-pressed', mode === 'free');
-}
-const next = () => { const i = WORDS.indexOf(cur), o = WORDS.map((_, k) => WORDS[(i + 1 + k) % WORDS.length]); pick(o.find(w => !done.has(w.id)) || o[0]); };
-$('next').onclick = next;
-$('slow').onclick = () => { slow = !slow; demoT = performance.now(); $('slow').setAttribute('aria-pressed', slow); };
-const setMode = m => { mode = m; stop(); $('guess').hidden = true; $('go').hidden = !E || m === 'free'; if (E) { E.rec.reset(); if (m === 'free') tip('סמן מילה אחת בכל פעם, עם הפסקה קצרה ביניהן.', 4000); } paint(); };
-$('m-practice').onclick = () => setMode('practice'); $('m-free').onclick = () => setMode('free');
-$('go').onclick = () => running ? stop() : practice();
-addEventListener('keydown', e => { if (e.code === 'Space' && !/^(BUTTON|A)$/.test(e.target.tagName) && !$('go').hidden) { e.preventDefault(); $('go').click(); } });
-$('clear').onclick = () => { said = []; paint(); };
+  <main>
+    <div>
+      <section class="stage" aria-label="מצלמה">
+        <canvas id="camera"></canvas>
+        <div id="welcome">
+          <p id="status">המצלמה מזהה את הסימן שלך ומקפיצה את המילה. הווידאו נשאר במכשיר שלך ולא נשמר.</p>
+          <button id="start">הפעלת מצלמה</button>
+        </div>
+        <p id="tip" role="status" hidden></p>
+        <div id="countdown" aria-hidden="true" hidden></div>
+        <div id="time-left" hidden><i></i></div>
+        <div id="pop" aria-live="polite" hidden><b id="pop-en"></b><span id="pop-he"></span></div>
+      </section>
+      <p id="picture-quality" role="status"></p>
+    </div>
 
-function tip(t, ms = 2600) { clearTimeout(tipTimer); $('tip').hidden = !t; $('tip').textContent = t; if (t && ms) tipTimer = setTimeout(() => tip(''), ms); }
-function pop(w) {
-  tip(''); const p = $('pop'); p.children[0].textContent = w.en; p.children[1].textContent = w.he;
-  p.hidden = false; p.className = ''; void p.offsetWidth; p.className = 'go'; clearTimeout(popTimer); popTimer = setTimeout(() => p.hidden = true, 1700);
-}
+    <section class="lesson">
+      <button id="practice" hidden>התחל תרגול</button>
+      <div class="word"><b id="word-en"></b><span id="word-he"></span></div>
+      <canvas id="demo" role="img" aria-label="הדגמה של הסימן"></canvas>
+      <section id="guesses" aria-live="polite" hidden>
+        <h2>מה המחשב ראה</h2>
+        <div id="guess-rows"></div>
+      </section>
+      <p class="legend"><i class="palm"></i>כף היד <i class="back"></i>גב היד</p>
+      <p id="how"></p>
+      <div class="actions">
+        <button class="primary" id="next">המילה הבאה</button>
+        <button id="slow" aria-pressed="false">הילוך איטי</button>
+        <a id="real-video" target="_blank" rel="noopener">סרטון של אדם אמיתי</a>
+      </div>
+    </section>
+  </main>
 
-// What the computer saw: the three closest words, so a miss can be understood.
-function guesses(top) {
-  const box = $('guess'); box.hidden = !top.length; if (!top.length) return;
-  box.innerHTML = '<h2>מה המחשב ראה</h2>' + top.slice(0, 3).map(g => { const w = byId[g.word], n = Math.round(g.share * 100); return `<div class="${mode === 'practice' && w === cur ? 'want' : ''}"><span>${w.he} <bdi>${w.en}</bdi></span><i style="width:${n}%"></i><span>${n}%</span></div>`; }).join('');
-}
+  <section class="wide" id="attempts" hidden>
+    <span id="attempts-count"></span>
+    <button id="export-attempts">שמירת קובץ לשיפור הזיהוי</button>
+    <button id="clear-attempts">מחיקה</button>
+    <small>נקודות של הגוף והפנים בלבד, בלי וידאו.</small>
+  </section>
 
-const FIX = { low: 'היד נמוכה מדי, הרם אותה.', high: 'היד גבוהה מדי, הורד אותה.', open: 'פתח את האצבעות.', close: 'סגור את היד לאגרוף.', ring: 'קפל את הקמיצה והזרת.', still: 'היד כמעט לא זזה, והסימן הזה צריך תנועה.' };
+  <section class="wide" id="said" hidden>
+    <span id="said-words"></span>
+    <button id="clear-said">ניקוי</button>
+  </section>
 
-// Every attempt is kept in this browser as body points, never as video, so it can be exported to tune the recognition.
-const store = new Promise(ok => { try { const q = indexedDB.open('signs', 1); q.onupgradeneeded = () => q.result.createObjectStore('tries', { autoIncrement: true }); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); } catch { ok(null); } });
-const memory = [];
-const tx = async (how, run) => { const db = await store; if (!db) return null; return new Promise(ok => { const q = run(db.transaction('tries', how).objectStore('tries')); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
-const allTries = async () => (await tx('readonly', s => s.getAll())) || memory;
-async function keep(w, res) {
-  const n = res.all.length, a = new Int16Array(n * 1629); // x, y, z times 10000; -32768 marks a missing point
-  res.all.forEach((f, i) => f.forEach((v, k) => { a[i * 1629 + k] = Number.isNaN(v) ? -32768 : Math.max(-32767, Math.min(32767, Math.round(v * 10000))); }));
-  const u = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
-  const row = { asked: w.id, got: res.word, two: !!res.two, top: res.top.slice(0, 3).map(g => [g.word, +g.p.toFixed(3), +g.share.toFixed(3)]), fps: res.fps, light: Math.round(E.light), frames: n, points: btoa(s) };
-  memory.push(row); await tx('readwrite', s => s.add(row)); showTries();
-}
-async function showTries() { const n = (await allTries()).length; $('tries').hidden = !n; $('tries-n').textContent = `${n} ניסיונות שמורים בדפדפן הזה`; }
-$('export').onclick = async () => {
-  const data = JSON.stringify({ format: 1, tries: await allTries() }), filename = 'sign-tries.json';
-  try {
-    const d = window.claude?.use ? await window.claude.use('downloads') : null;
-    if (d) await d.save({ filename, data });
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; a.click(); }
-  } catch { $('tries-n').textContent = 'השמירה בוטלה או נכשלה. אפשר לנסות שוב.'; }
-};
-$('forget').onclick = async () => { memory.length = 0; await tx('readwrite', s => s.clear()); showTries(); };
-showTries();
+  <footer>
+    <h2 id="count"></h2>
+    <div id="words"></div>
+    <p>
+      שפת סימנים אמריקאית (ASL), לא ישראלית. ההדגמות הן תנועות של מסמנים אמיתיים מתוך
+      <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi>.
+      מודל הזיהוי: <bdi>hoyso48 (MIT)</bdi>, מעקב גוף: <bdi>MediaPipe (Apache 2.0)</bdi>.
+    </p>
+  </footer>
 
-// Practice: 3-2-1, sign, verdict, again. Hands stay free. `running` changes on stop, which ends the loop.
-const wait = ms => new Promise(r => setTimeout(r, ms));
-const REC_MS = 3500;
-function stop() { running = 0; if (E) E.rec.cancel(); $('count3').hidden = $('recbar').hidden = true; $('go').textContent = 'התחל תרגול'; }
-async function practice() {
-  const me = running = Math.random(), on = () => running === me; $('go').textContent = 'עצור';
-  if (innerWidth <= 700) $('cam').scrollIntoView({ block: 'center' });
-  while (on()) {
-    tip(`מתכוננים: ${cur.he} (${cur.en})`, 0); $('count3').hidden = false;
-    for (const n of [3, 2, 1]) { $('count3').textContent = n; await wait(700); if (!on()) return; }
-    $('count3').hidden = true; tip(`עכשיו! ${cur.he}`, 0);
-    const w = cur, bar = $('recbar'), fill = bar.firstElementChild; bar.hidden = false; fill.style.transition = 'none'; fill.style.width = '0'; void fill.offsetWidth;
-    const res = await E.rec.record(() => { fill.style.transition = `width ${REC_MS}ms linear`; fill.style.width = '100%'; });
-    if (!res || !on()) return; bar.hidden = true; guesses(res.top); keep(w, res);
-    if (res.word === w.id) {
-      done.add(w.id); try { localStorage.setItem('signs-done', JSON.stringify([...done])); } catch {}
-      pop(w); paint(); await wait(1700); if (!on()) return; if (cur === w) next(); $('guess').hidden = true;
-    } else {
-      const g = res.word && byId[res.word];
-      const fix = FIX[advise(res.frames, w.id)];
-      tip(res.why === 'hand' ? 'לא ראיתי יד. התרחק קצת, כך שהידיים בתוך התמונה.' : res.fps < 6 ? 'התמונה איטית מדי. סגור תוכנות כבדות ונסה שוב.' : res.two ? 'ראיתי שתי ידיים למעלה. הסימן הזה ביד אחת.' : `${g && g !== w ? `זה נראה לי כמו ${g.he} (${g.en}).` : 'כמעט.'} ${fix || 'הסתכל בהדגמה, עוד רגע מנסים שוב.'}`, 0);
-      await wait(3200);
-    }
-  }
-}
-function heard(res) { // free mode
-  guesses(res.word ? res.top : []); if (!res.word) return;
-  said.push(byId[res.word].en); pop(byId[res.word]); paint();
-}
-
-// One line under the camera: is the picture good enough to judge?
-function look(r, light) {
-  const p = r.poseLandmarks; if (!p) return 'לא רואים אותך. היכנס לתמונה.';
-  const a = p[11], b = p[12];
-  if (Math.min(a.x, b.x) < .02 || Math.max(a.x, b.x) > .98 || (a.y + b.y) / 2 > .8) return 'קרוב מדי. התרחק עד שרואים את הכתפיים והחזה.';
-  if (light < DARK) return 'חשוך. הבהרתי את התמונה, אבל עוד אור יעזור לזיהוי.';
-  return 'רואים אותך טוב.';
-}
-
-const cam = $('cam'), g = cam.getContext('2d', { willReadFrequently: true });
-const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-$('on').onclick = async () => {
-  const say = t => { $('msg').textContent = t; };
-  if (!document.createElement('canvas').getContext('webgl2')) return say('הדפדפן רץ בלי האצה גרפית, והמעקב צריך אותה. הפעל "האצת חומרה" בהגדרות הדפדפן, או נסה בכרום. ההדגמות עובדות גם בלי.');
-  $('on').hidden = true;
-  let stream;
-  try { say('ממתין לאישור המצלמה…'); stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' } }); }
-  catch (e) {
-    $('on').hidden = false; $('on').textContent = 'לנסות שוב';
-    return say(e.name === 'NotFoundError' ? 'לא נמצאה מצלמה מחוברת.' : e.name === 'NotReadableError' ? 'המצלמה תפוסה בתוכנה אחרת. סגור אותה ונסה שוב.' : 'אין גישה למצלמה. באפליקציית הטלפון זה לא נתמך: פתח את הדף בדפדפן במחשב ואשר מצלמה. ההדגמות עובדות גם בלי.');
-  }
-  const v = document.createElement('video'); v.muted = v.playsInline = true; v.srcObject = stream;
-  try { await v.play(); E = await loadEngine(WORDS.map(w => w.id), (done, all) => say(done < all ? `טוען קבצים… ${done} מתוך ${all}` : 'מפעיל את הזיהוי…')); }
-  catch (e) { console.error(e); stream.getTracks().forEach(t => t.stop()); $('on').hidden = false; $('on').textContent = 'לנסות שוב'; return say('הטעינה נכשלה: ' + (e.message || e)); }
-  $('start').hidden = true; setMode(mode); if (mode === 'practice') tip('ודא שרואים אותך מהראש עד המותניים, ואז לחץ על התחל תרגול.', 0);
-  const raw = document.createElement('canvas'); raw.width = raw.height = 480; const rg = raw.getContext('2d');
-  let last = -1, seen = '', ticks = 0;
-  for (;;) {
-    await new Promise(requestAnimationFrame);
-    if (!v.videoWidth || document.hidden) { await new Promise(r => setTimeout(r, 100)); continue; }
-    if (v.currentTime === last) continue; last = v.currentTime; // same picture as before
-    const s = Math.min(v.videoWidth, v.videoHeight); rg.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 480, 480);
-    const now = performance.now(), r = await E.track(raw); g.drawImage(raw, 0, 0);
-    if (!r) continue;
-    for (const h of [r.leftHandLandmarks, r.rightHandLandmarks]) if (h) {
-      g.strokeStyle = '#ffd02e'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath();
-      for (const [a, b] of BONES) { g.moveTo(h[a].x * 480, h[a].y * 480); g.lineTo(h[b].x * 480, h[b].y * 480); } g.stroke();
-    }
-if (ticks++ % 8 === 0) { const t = look(r, E.light); if (t !== seen) $('see').textContent = seen = t; }
-    if (mode === 'practice' && !E.rec.rec) continue;
-    const res = await E.rec.push(r, now); if (res && res.word) heard(res);
-  }
-};
-
-const dc = $('demo'), d = dc.getContext('2d');
-function figure(now) {
-  requestAnimationFrame(figure); if (!demos) return;
-  const W = dc.clientWidth, H = dc.clientHeight, k = devicePixelRatio || 1;
-  if (dc.width !== Math.round(W * k) || dc.height !== Math.round(H * k)) { dc.width = Math.round(W * k); dc.height = Math.round(H * k); }
-  d.setTransform(k, 0, 0, k, 0, 0);
-  const F = demos[cur.id]; draw(d, W, H, poseAt(F, cur.id, (now - demoT) / 1000, slow ? 5 : 11), traits(F));
-}
-pick(cur); requestAnimationFrame(figure);
-fetch('demos.json').then(r => r.json()).then(j => { demos = j; }).catch(() => { $('how').textContent += ' (ההדגמה לא נטענה, רענן את הדף.)'; });
-</script></body></html>
+  <script src="ort/ort.wasm.min.js"></script>
+  <script src="mp/holistic.js"></script>
+  <script src="mp/hands.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
