@@ -53,6 +53,7 @@ export class Recognizer {
   async push() {
     const decision = this.recording ? null : this.next;
     this.next = null;
+    if (decision) await new Promise(resolve => setTimeout(resolve, globalThis.pushTakes ?? 0)); // like a slow phone
     return decision;
   }
 }

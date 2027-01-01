@@ -6,7 +6,6 @@
   <title>לומדים לסמן</title>
   <meta name="description" content="תרגול שפת סימנים אמריקאית מול המצלמה: מסמנים מילה, והיא קופצת על המסך.">
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;900&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,15 +22,21 @@
       <section class="stage" aria-label="מצלמה">
         <canvas id="camera"></canvas>
         <div id="welcome">
-          <p id="status">המצלמה מזהה את הסימן שלך ומקפיצה את המילה. הווידאו נשאר במכשיר שלך ולא נשמר.</p>
-          <button id="start">הפעלת מצלמה</button>
+          <p id="status" role="status">המצלמה מזהה את הסימן שלך ומקפיצה את המילה. הווידאו לא נשמר ולא נשלח. בתרגול נשמרות בדפדפן הזה נקודות של הגוף והפנים, ואפשר למחוק אותן.</p>
+          <button id="start" aria-describedby="status">הפעלת מצלמה</button>
         </div>
-        <p id="tip" role="status" hidden></p>
         <div id="countdown" aria-hidden="true" hidden></div>
         <div id="time-left" hidden><i></i></div>
-        <div id="pop" aria-live="polite" hidden><b id="pop-en" lang="en"></b><span id="pop-he"></span></div>
+        <div aria-live="polite">
+          <p id="tip" hidden></p>
+          <div id="pop" hidden><b id="pop-en" lang="en"></b><span id="pop-he"></span></div>
+        </div>
       </section>
       <p id="picture-quality" role="status"></p>
+      <section id="guesses" aria-live="polite" hidden>
+        <h2>מה המחשב ראה</h2>
+        <div id="guess-rows"></div>
+      </section>
     </div>
 
     <section class="lesson">
@@ -39,10 +44,6 @@
       <div class="word"><b id="word-en" lang="en"></b><span id="word-he"></span></div>
       <canvas id="demo" role="img" aria-label="הדגמה של הסימן"></canvas>
       <p id="demo-error" hidden>ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.</p>
-      <section id="guesses" aria-live="polite" hidden>
-        <h2>מה המחשב ראה</h2>
-        <div id="guess-rows"></div>
-      </section>
       <p class="legend"><i class="palm"></i>כף היד <i class="back"></i>גב היד</p>
       <p id="how"></p>
       <div class="actions">

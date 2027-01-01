@@ -7,3 +7,4 @@ ort/** linguist-generated
 demos.json linguist-generated
 tests/face.json linguist-generated
 package-lock.json linguist-generated
+fonts/** linguist-generated

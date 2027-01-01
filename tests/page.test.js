@@ -37,8 +37,11 @@ function pageTest(name, { prepare, realModels = false }, check) {
   test(name, { timeout: 120_000 }, async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     const unhandled = [];
+    const outside = [];
     page.on('pageerror', error => unhandled.push(error.message));
-    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    page.on('request', request => {
+      if (/^http/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') outside.push(request.url());
+    });
     if (!realModels) {
       await page.route('**/recognizer.js', route => route.fulfill({ path: 'tests/fakes/recognizer.js' }));
       await page.route('**/tracker.js', route => route.fulfill({ path: 'tests/fakes/tracker.js' }));
@@ -47,6 +50,7 @@ function pageTest(name, { prepare, realModels = false }, check) {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await check(page);
     assert.deepEqual(unhandled, []);
+    assert.deepEqual(outside, []); // nothing may leave the device
     await page.close();
   });
 }
@@ -59,6 +63,9 @@ async function startCamera(page) {
   await page.click('#start');
   await page.locator('#welcome').waitFor({ state: 'hidden' });
 }
+
+// After a failure, the button loads the page again.
+const reload = page => Promise.all([page.waitForEvent('load'), page.click('#start:has-text("טעינה מחדש")')]);
 
 // Starts practice, or waits for its next round, and ends the attempt as the test wishes.
 async function attempt(page, id, details = {}) {
@@ -99,6 +106,37 @@ pageTest('a miss is explained, and the same word is tried again', {}, async page
   assert.equal(await page.textContent('#word-en'), 'DAD');
 });
 
+pageTest('choosing another word during an attempt starts again with that word', {}, async page => {
+  await startCamera(page);
+  await page.click('#practice');
+  await see(page, '#tip', 'עכשיו! שלום');
+  await page.click('#words button:has-text("DAD")');
+  await see(page, '#tip', 'עכשיו! אבא');
+  await attempt(page, 'dad');
+  await see(page, '#pop', 'DAD');
+});
+
+pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
+  await startCamera(page);
+  await page.click('#words button:has-text("HAPPY")');
+  await page.click('#practice');
+  await attempt(page, null, { twoHands: true });
+  await see(page, '#tip', 'כמעט');
+});
+
+pageTest('a word from free mode does not show up in practice', {}, async page => {
+  await startCamera(page);
+  await page.click('#free-mode');
+  await page.evaluate(() => {
+    globalThis.pushTakes = 500;
+    globalThis.sayNext('mom');
+  });
+  await page.waitForTimeout(200);
+  await page.click('#practice-mode');
+  await page.waitForTimeout(600);
+  assert.equal(await page.isVisible('#pop'), false);
+});
+
 pageTest('free mode collects the words', {}, async page => {
   await startCamera(page);
   await page.click('#free-mode');
@@ -125,6 +163,10 @@ pageTest('attempts can be exported and deleted', {}, async page => {
   assert.equal(tries.length, 1);
   assert.equal(tries[0].got, 'mom');
   assert.equal(Buffer.from(tries[0].points, 'base64').length, tries[0].frames * 543 * 3 * 2);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.click('#clear-attempts');
+  assert.equal(await page.isVisible('#attempts'), true);
+  page.once('dialog', dialog => dialog.accept());
   await page.click('#clear-attempts');
   await page.locator('#attempts').waitFor({ state: 'hidden' });
 });
@@ -136,6 +178,13 @@ pageTest('space starts and stops practice, except on a button', {}, async page =
   await see(page, '#practice', 'עצור');
   await page.keyboard.press('Space');
   await see(page, '#practice', 'התחל תרגול');
+  assert.equal(await page.isVisible('#tip'), false);
+
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space'); // a key that is held down repeats
+  await page.keyboard.up('Space');
+  await see(page, '#practice', 'עצור');
+  await page.keyboard.press('Space');
   await page.focus('#slow');
   await page.keyboard.press('Space');
   assert.equal(await page.getAttribute('#slow', 'aria-pressed'), 'true');
@@ -178,6 +227,7 @@ for (const file of ['signs.onnx', 'labels.json']) {
     await page.click('#start');
     await see(page, '#status', 'הטעינה נכשלה');
     await page.unroute(`**/${file}`);
+    await reload(page);
     await startCamera(page);
   });
 }
@@ -195,7 +245,7 @@ pageTest('a crash in the middle of practice stops it, and the camera can be rest
   await page.evaluate(() => { globalThis.trackerCrashes = true; });
   await see(page, '#status', 'הזיהוי נעצר');
   assert.equal(await page.isVisible('#practice'), false);
-  await page.evaluate(() => { globalThis.trackerCrashes = false; });
+  await reload(page);
   await startCamera(page);
   await see(page, '#practice', 'התחל תרגול');
 });
@@ -213,6 +263,30 @@ pageTest('unplugging the camera is noticed', {
   await startCamera(page);
   await page.evaluate(() => globalThis.unplug());
   await see(page, '#status', 'המצלמה נותקה');
+});
+
+pageTest('when the video does not play, the camera is turned off', {
+  prepare: page => page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      Object.assign(globalThis, { stream: this.srcObject });
+      return Promise.reject(new DOMException('no', 'AbortError'));
+    };
+  }),
+}, async page => {
+  await page.click('#start');
+  await page.locator('#start').waitFor();
+  assert.deepEqual(await page.evaluate(() => globalThis.stream.getTracks().map(track => track.readyState)), ['ended']);
+});
+
+pageTest('a library that failed to load works after loading the page again', {
+  realModels: true,
+  prepare: fails('ort/ort-wasm-simd-threaded.mjs'),
+}, async page => {
+  await page.click('#start');
+  await see(page, '#status', 'הטעינה נכשלה');
+  await page.unroute('**/ort/ort-wasm-simd-threaded.mjs');
+  await reload(page);
+  await startCamera(page);
 });
 
 // --- Everything together ---

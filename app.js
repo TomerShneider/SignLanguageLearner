@@ -47,10 +47,11 @@ function markLearned(word) {
 
 const wordButtons = new Map(WORDS.map(word => {
   const button = document.createElement('button');
-  button.innerHTML = `<span dir="ltr" lang="en">${word.en}</span><small>${word.he}</small>`;
+  button.innerHTML = `<span dir="ltr" lang="en">${word.en}</span><small>${word.he}</small>
+    <span class="learned" role="img" aria-label="נלמדה" hidden>✓</span>`;
   button.onclick = () => {
-    showWord(word);
-    scrollTo({ top: 0, behavior: 'smooth' });
+    chooseWord(word);
+    if (!practiceRun) scrollTo({ top: 0, behavior: 'smooth' });
   };
   $('words').append(button);
   return [word, button];
@@ -66,17 +67,25 @@ function showWord(word) {
   refresh();
 }
 
+// The learner picked a word. A practice in progress starts again with it.
+function chooseWord(word) {
+  const practising = practiceRun !== null;
+  if (practising) stopPractice();
+  showWord(word);
+  if (practising) practice();
+}
+
 // The next word in the list that was not learned yet, or simply the next one when all were.
 function nextWord() {
   const start = WORDS.indexOf(current) + 1;
   const following = [...WORDS.slice(start), ...WORDS.slice(0, start)];
-  showWord(following.find(word => !learned.has(word.id)) ?? following[0]);
+  return following.find(word => !learned.has(word.id)) ?? following[0];
 }
 
 // Brings the page in line with the state above.
 function refresh() {
   for (const [word, button] of wordButtons) {
-    button.classList.toggle('learned', learned.has(word.id));
+    button.querySelector('.learned').toggleAttribute('hidden', !learned.has(word.id));
     button.setAttribute('aria-current', String(word === current));
   }
   $('count').textContent = learned.size ? `הצלחת ${learned.size} מתוך ${WORDS.length} מילים` : `${WORDS.length} המילים הראשונות`;
@@ -157,7 +166,7 @@ async function practice() {
       refresh();
       await wait(POP_TIME);
       if (stopped()) return;
-      if (current === word) nextWord();
+      showWord(nextWord());
       $('guesses').hidden = true;
     } else {
       showTip(explainMiss(decision, word));
@@ -169,6 +178,7 @@ async function practice() {
 function stopPractice() {
   practiceRun = null;
   recognizer?.cancel();
+  hideTip();
   $('countdown').hidden = true;
   $('time-left').hidden = true;
   $('practice').textContent = 'התחל תרגול';
@@ -187,7 +197,7 @@ async function recordSign(word) {
 function explainMiss(decision, word) {
   if (decision.noHand) return 'לא ראיתי יד. התרחק קצת, כך שהידיים בתוך התמונה.';
   if (decision.fps < 6) return 'התמונה איטית מדי. סגור תוכנות כבדות ונסה שוב.';
-  if (decision.twoHands) return 'ראיתי שתי ידיים למעלה. הסימן הזה ביד אחת.';
+  if (decision.twoHands && !word.twoHands) return 'ראיתי שתי ידיים למעלה. הסימן הזה ביד אחת.';
   const seen = decision.word ? `זה נראה לי כמו ${decision.word.he} (${decision.word.en}).` : 'כמעט.';
   const fix = advise(decision.frames, word) ?? 'הסתכל בהדגמה, עוד רגע מנסים שוב.';
   return `${seen} ${fix}`;
@@ -229,6 +239,11 @@ async function refreshAttempts() {
   $('attempts-count').textContent = count === 1 ? 'ניסיון אחד שמור בדפדפן הזה' : `${count} ניסיונות שמורים בדפדפן הזה`;
 }
 
+function reportAttempts(error) {
+  console.error(error);
+  $('attempts-count').textContent = 'הדפדפן לא נתן גישה לניסיונות השמורים. רענן את הדף ונסה שוב.';
+}
+
 // --- Turning the camera on ---
 
 // The recognition model, and everything MediaPipe needs that is too big to load unnoticed.
@@ -260,20 +275,26 @@ async function startCamera() {
     cameraOn = true;
     $('welcome').hidden = true;
     refresh();
+    $(mode === 'practice' ? 'practice' : 'free-mode').focus({ preventScroll: true }); // the button that had it is gone
     if (mode === 'practice') showTip('ודא שרואים אותך מהראש עד המותניים, ואז לחץ על התחל תרגול.');
     await watch(video);
   } catch (error) {
     console.error(error);
     if (video) closeCamera(video);
     showStatus(CAMERA_ERRORS[error.name] ?? (cameraOn ? 'הזיהוי נעצר בגלל תקלה.' : 'הטעינה נכשלה. בדוק את החיבור לאינטרנט.'));
-    if (!CAMERA_ERRORS[error.name]) tracker = recognizer = null; // it may be broken, so load it again next time
     cameraOn = false;
     stopPractice();
-    hideTip();
     showQuality('');
     $('welcome').hidden = false;
-    $('start').textContent = 'לנסות שוב';
+    if (CAMERA_ERRORS[error.name]) {
+      $('start').textContent = 'לנסות שוב';
+    } else {
+      // The libraries cannot recover from a failure. Loading the page again also frees their memory.
+      $('start').textContent = 'טעינה מחדש';
+      $('start').onclick = () => location.reload();
+    }
     $('start').hidden = false;
+    $('start').focus({ preventScroll: true });
     refresh();
   }
 }
@@ -306,7 +327,7 @@ async function watch(video) {
     showQuality(judgePicture(frame, tracker.brightness));
     if (mode === 'practice' && !recognizer.recording) continue;
     const decision = await recognizer.push(frame, time);
-    if (decision) sayWord(decision);
+    if (decision && mode === 'free') sayWord(decision); // the mode may have changed while the model was running
   }
 }
 
@@ -323,7 +344,7 @@ $('start').onclick = startCamera;
 $('practice').onclick = () => practiceRun ? stopPractice() : practice();
 $('practice-mode').onclick = () => setMode('practice');
 $('free-mode').onclick = () => setMode('free');
-$('next').onclick = nextWord;
+$('next').onclick = () => chooseWord(nextWord());
 $('slow').onclick = () => {
   demo.setSlow(!demo.slow);
   $('slow').setAttribute('aria-pressed', String(demo.slow));
@@ -332,15 +353,17 @@ $('clear-said').onclick = () => {
   said = [];
   refresh();
 };
-$('export-attempts').onclick = downloadAttempts;
-$('clear-attempts').onclick = () => clearAttempts().then(refreshAttempts);
+$('export-attempts').onclick = () => downloadAttempts().catch(reportAttempts);
+$('clear-attempts').onclick = () => {
+  if (confirm('למחוק את כל הניסיונות השמורים? אי אפשר לשחזר אותם.')) clearAttempts().then(refreshAttempts).catch(reportAttempts);
+};
 
 // Space starts and stops practice, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);
   if (event.code !== 'Space' || target.closest('button, a') || $('practice').hidden) return;
   event.preventDefault();
-  $('practice').click();
+  if (!event.repeat) $('practice').click();
 });
 
 showWord(current);

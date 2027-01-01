@@ -2,6 +2,7 @@
 // Only body points are kept, never video.
 
 const MISSING = -32768;
+const KEEP = 100; // the newest attempts. Each takes up to half a megabyte.
 
 const asPromise = request => new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
@@ -29,7 +30,9 @@ export async function saveAttempt(asked, decision, brightness) {
     frames: decision.allFrames.length,
     points: encodePoints(decision.allFrames),
   };
-  await asPromise((await openStore('readwrite')).add(attempt));
+  const store = await openStore('readwrite');
+  const newest = await asPromise(store.add(attempt)); // the keys count up
+  await asPromise(store.delete(IDBKeyRange.upperBound(newest - KEEP)));
 }
 
 export async function downloadAttempts() {
@@ -38,6 +41,7 @@ export async function downloadAttempts() {
   link.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 1, tries })], { type: 'application/json' }));
   link.download = 'sign-tries.json';
   link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000); // once the browser has saved it
 }
 
 // All coordinates as 16-bit whole numbers (times 10000), in base64. Much smaller than JSON numbers.

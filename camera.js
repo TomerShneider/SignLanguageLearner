@@ -23,7 +23,12 @@ export async function openCamera() {
   video.srcObject = await navigator.mediaDevices.getUserMedia({
     video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },
   });
-  await video.play();
+  try {
+    await video.play();
+  } catch (error) {
+    closeCamera(video);
+    throw error;
+  }
   return video;
 }
 

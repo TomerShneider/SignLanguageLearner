@@ -34,7 +34,7 @@
 | `tests/` | בדיקות |
 | `tools/` | שרת מקומי, מדידת דיוק ושחזור הקבצים המוכנים |
 | `signs.onnx`, `labels.json` | מודל הזיהוי, ושמות 250 הסימנים שלו לפי הסדר |
-| `mp/`, `ort/` | ספריות חיצוניות, בלי שינוי: MediaPipe ו-ONNX Runtime |
+| `mp/`, `ort/`, `fonts/` | קבצים חיצוניים, בלי שינוי: MediaPipe, ONNX Runtime והגופן Rubik |
 
 ## הרצה ובדיקות
 
@@ -69,7 +69,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 | --- | --- | --- | --- |
 | רגיל | 92% | 0% | 86% |
 | מצלמה בזווית | 90% | 1% | 85% |
-| חושך | 86% | 2% | 74% |
+| חושך | 84% | 3% | 78% |
 
 215 סרטונים שלא שימשו לשום כוונון, כולם של מסמן אחד:
 
@@ -91,7 +91,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 
 ## קובץ הניסיונות
 
-הכפתור "שמירת קובץ לשיפור הזיהוי" מוריד את `sign-tries.json`. בכל ניסיון, `points` הוא Int16 ב-base64:
+הכפתור "שמירת קובץ לשיפור הזיהוי" מוריד את `sign-tries.json`. נשמרים 100 הניסיונות האחרונים. בכל ניסיון, `points` הוא Int16 ב-base64:
 פריימים × 543 נקודות × (x, y, z), כפול 10000. הערך 32768- מסמן נקודה שלא נמצאה.
 
 ## קרדיטים
@@ -99,4 +99,5 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 - מודל הזיהוי: hoyso48, מקום ראשון ב-Google Isolated Sign Language Recognition (MIT). פרטים ב-`LICENSE-NOTICE.txt`.
 - נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0).
 - MediaPipe (Apache 2.0), מ-npm: `@mediapipe/holistic` 0.5.1675471629 ו-`@mediapipe/hands` 0.4.1675469240.
+- הגופן Rubik (SIL Open Font License), מ-npm: `@fontsource-variable/rubik` 6.0.1. הרישיון ב-`fonts/`.
 - ONNX Runtime (MIT), מ-npm: `onnxruntime-web` 1.31.1.

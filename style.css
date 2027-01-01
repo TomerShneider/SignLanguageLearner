@@ -5,6 +5,21 @@
   --light-pink: #ff9dbd;
 }
 
+@font-face {
+  font-family: Rubik;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url(fonts/rubik-hebrew.woff2) format('woff2');
+  unicode-range: U+5B0-5F4, U+20AA;
+}
+@font-face {
+  font-family: Rubik;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url(fonts/rubik-latin.woff2) format('woff2');
+  unicode-range: U+20-FF, U+2013-2026;
+}
+
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 
@@ -71,7 +86,7 @@ main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions a { padding: 10px 6px; color: var(--ink); font-weight: 600; }
 
-#guesses { padding: 12px 14px; border-radius: 14px; background: #fff; }
+#guesses { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #fff; }
 #guesses h2 { margin: 0 0 6px; font-size: 16px; }
 #guess-rows { display: grid; gap: 6px; font-size: 15px; }
 #guess-rows div { display: grid; grid-template-columns: 9.5em 1fr 3em; gap: 10px; align-items: center; }
@@ -90,7 +105,8 @@ footer p { max-width: 75ch; margin: 20px 0 0; font-size: 14px; }
 #words { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 #words button { padding: 8px 12px; border-color: #ffffff55; color: #fff; line-height: 1.25; text-align: start; }
 #words small { display: block; font-size: 14px; font-weight: 400; }
-#words .learned { border-color: var(--yellow); color: var(--yellow); }
+#words button { position: relative; }
+#words .learned { position: absolute; inset-block-start: 6px; inset-inline-end: 10px; font-weight: 900; }
 #words [aria-current=true] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
 
 @media (max-width: 700px) {
@@ -99,5 +115,5 @@ footer p { max-width: 75ch; margin: 20px 0 0; font-size: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+  #pop { animation: none; } /* the bar of the time left keeps moving, because it shows information */
 }
