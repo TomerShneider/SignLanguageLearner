@@ -22,12 +22,13 @@
 | קובץ | תפקיד |
 | --- | --- |
 | `words.js` | המילים: מה הלומד רואה, ואיך נראה סימן נכון |
-| `app.js`, `index.html`, `style.css` | הדף: תרגול, מצב חופשי, מצלמה |
+| `app.js`, `index.html`, `style.css` | הדף: המילים, תרגול ומצב חופשי |
+| `camera.js` | פתיחת המצלמה, והצגת התמונה עם סימון הידיים |
 | `tracker.js` | תמונה ← נקודות גוף |
 | `points.js` | המבנה המשותף של פריים, ומדידות עליו |
 | `recognizer.js` | פריימים ← מילה |
 | `advice.js` | מה לתקן אחרי טעות |
-| `figure.js`, `demos.json` | הדמות המדגימה, והתנועות שלה |
+| `demo.js`, `figure.js`, `demos.json` | ההדגמה: הניגון, הציור והתנועות |
 | `attempts.js` | שמירת הניסיונות בדפדפן וייצוא שלהם |
 | `download.js` | הורדת הקבצים הגדולים עם התקדמות |
 | `tests/` | בדיקות |
@@ -38,10 +39,10 @@
 
 ```
 npx serve .            # ואז לפתוח את הכתובת שמודפסת
-node tests/run.mjs     # Node 22 ומעלה, אין מה להתקין
+npm test               # Node 22 ומעלה, אין מה להתקין
 ```
 
-הבדיקות מעבירות כל הדגמה דרך המודל האמיתי, ונכשלות אם היא לא מזוהה כמילה שלה.
+הבדיקות מעבירות כל הדגמה דרך המודל האמיתי, ונכשלות אם היא לא מזוהה כמילה שלה. הן רצות גם ב-GitHub על כל pull request.
 
 כל push לענף ש-GitHub Pages מוגדר עליו (Settings ← Pages) מעדכן את האתר.
 
@@ -73,4 +74,5 @@ node tests/run.mjs     # Node 22 ומעלה, אין מה להתקין
 
 - מודל הזיהוי: hoyso48, מקום ראשון ב-Google Isolated Sign Language Recognition (MIT). פרטים ב-`LICENSE-NOTICE.txt`.
 - נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0).
-- MediaPipe (Apache 2.0), ONNX Runtime (MIT).
+- MediaPipe (Apache 2.0), מ-npm: `@mediapipe/holistic` 0.5.1675471629 ו-`@mediapipe/hands` 0.4.1675469240.
+- ONNX Runtime (MIT), מ-npm: `onnxruntime-web` 1.31.1.
