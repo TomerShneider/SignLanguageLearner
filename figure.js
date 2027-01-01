@@ -56,7 +56,9 @@ function smoothFrame(frames, position) {
   const i = Math.floor(position), t = position - i;
   const frameAt = k => frames[Math.max(0, Math.min(frames.length - 1, k))];
   const [before, from, to, after] = [frameAt(i - 1), frameAt(i), frameAt(i + 1), frameAt(i + 2)];
-  const curve = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3);
+  const curve = (a, b, c, d) => 0.5 * (
+    2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3
+  );
   return from.map((_, p) => [0, 1].map(axis => curve(before[p][axis], from[p][axis], to[p][axis], after[p][axis])));
 }
 

@@ -38,7 +38,8 @@ export function advise(frames, word) {
   if (signing.length < 4) return null;
 
   const scale = median(signing.map(bodyScale));
-  const palmHeight = median(signing.map(frame => (average(PALM.map(i => y(frame, hand + i))) - y(frame, NOSE)) / scale));
+  const belowNose = frame => average(PALM.map(i => y(frame, hand + i))) - y(frame, NOSE);
+  const palmHeight = median(signing.map(belowNose)) / scale;
   const [highest, lowest] = word.palm;
   if (palmHeight > lowest + HEIGHT_MARGIN) return ADVICE.low;
   if (palmHeight < highest - HEIGHT_MARGIN) return ADVICE.high;
@@ -76,7 +77,8 @@ function travel(signing, hand) {
     const s = sorted(values), at = share => s[Math.round((s.length - 1) * share)];
     return at(0.9) - at(0.1); // ignores single jumps of the tracker
   };
-  const spotRange = (axis, points) => range(middle.map(frame => average(points.map(i => axis(frame, hand + i))) - axis(frame, NOSE)));
+  const fromNose = (frame, axis, points) => average(points.map(i => axis(frame, hand + i))) - axis(frame, NOSE);
+  const spotRange = (axis, points) => range(middle.map(frame => fromNose(frame, axis, points)));
   const spots = [PALM, [8, 12], [THUMB_TIP]];
   return Math.max(...spots.map(points => Math.hypot(spotRange(x, points), spotRange(y, points))));
 }
