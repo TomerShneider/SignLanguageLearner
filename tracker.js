@@ -1,9 +1,10 @@
 // Finds the body, face and hand points in a camera picture, with Google's MediaPipe.
 import { LEFT_WRIST, RIGHT_WRIST, isRaised, shoulderWidth, toFrame, x, y } from './points.js';
 
-// Below this brightness (0 to 255) the picture is too dark for the tracker as it is.
-export const DARK = 45;
-const GOOD_BRIGHTNESS = 115;
+// Brightness runs from 0 to 255, and is that of the brightest part of the picture. The average would not do:
+// it is low for a well-lit person in front of a black wall, and brightening that picture ruins it.
+export const DARK = 70; // below this the tracker loses the hands
+const WELL_LIT = 150; // what dark pictures are brightened to
 const THUMBNAIL_SIZE = 16; // enough to measure the brightness
 
 const SIDES = [
@@ -25,6 +26,13 @@ export function fillHands(tracked, hands) {
     const nearest = distanceTo(SIDES[0]) < distanceTo(SIDES[1]) ? SIDES[0] : SIDES[1];
     if (!tracked[nearest.key] && distanceTo(nearest) < shoulderWidth(frame) * 0.45) tracked[nearest.key] = hand;
   }
+}
+
+// Takes the red, green, blue and alpha of each pixel in turn. Returns what 99% of the pixels stay below.
+export function brightnessOf(data) {
+  const pixels = [];
+  for (let i = 0; i < data.length; i += 4) pixels.push((data[i] + data[i + 1] + data[i + 2]) / 3);
+  return pixels.sort((a, b) => a - b)[Math.floor(pixels.length * 0.99)];
 }
 
 export class Tracker {
@@ -84,15 +92,13 @@ export class Tracker {
   measureBrightness(canvas) {
     this.thumbnail.drawImage(canvas, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE);
     const { data } = this.thumbnail.getImageData(0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE);
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-    return sum / (THUMBNAIL_SIZE ** 2 * 3);
+    return brightnessOf(data);
   }
 
   // Brightening alone also lifts the noise, which confuses the tracker. The slight blur removes it.
   // Safari ignores `filter` and gets the picture as it is.
   brighten(canvas) {
-    const factor = Math.min(5, GOOD_BRIGHTNESS / Math.max(1, this.brightness));
+    const factor = Math.min(5, WELL_LIT / Math.max(1, this.brightness));
     this.brightened.canvas.width = canvas.width;
     this.brightened.canvas.height = canvas.height;
     this.brightened.filter = `brightness(${factor}) blur(1.1px)`;
