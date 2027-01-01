@@ -43,12 +43,16 @@ export class Album {
   // `recordings` are those of the demo.
   draw(recordings, look) {
     this.words.forEach((word, i) => {
-      const { frames, traits } = recordings.get(word.id);
-      const pose = frames[Math.floor(frames.length * (word.still ?? 0.5))];
-      const context = this.stickers.get(word).querySelector('canvas').getContext('2d');
-      drawSticker(context, pose, traits, { ...look, mood: word.mood, shirt: i });
+      drawStill(this.stickers.get(word).querySelector('canvas'), word, recordings, { ...look, shirt: i });
     });
   }
+}
+
+// The most telling moment of a word's demo.
+export function drawStill(canvas, word, recordings, look) {
+  const { frames, traits } = recordings.get(word.id);
+  const pose = frames[Math.floor(frames.length * (word.still ?? 0.5))];
+  drawSticker(canvas.getContext('2d'), pose, traits, { ...look, mood: word.mood });
 }
 
 // The browser may block storage, or hold something damaged. The album then simply starts empty.

@@ -80,6 +80,12 @@ const choose = async (page, word) => {
   await page.click(`#stickers button:has-text("${word}")`);
 };
 
+async function setSetting(page, name) {
+  await page.click('#open-settings');
+  await page.click(`[data-setting="${name}"]`);
+  await page.click('#close-settings');
+}
+
 // --- Using the page ---
 
 pageTest('a learned word is celebrated and remembered, and the next one follows', {}, async page => {
@@ -111,7 +117,6 @@ pageTest('a miss is explained, and the learner chooses how to go on', {}, async 
   await choose(page, 'אבא');
   await attempt(page, 'mom');
   await see(page, '#missed', 'זה יצא אמא');
-  await see(page, '#guesses', 'DAD');
   await attempt(page, null, { noHand: true, guesses: [] });
   await see(page, '#missed', 'לא ראיתי יד');
   await attempt(page, null, { twoHands: true });
@@ -158,6 +163,32 @@ pageTest('pressing something during the flight into the album does not skip a wo
   await see(page, '#word-he', 'מים');
 });
 
+pageTest('settings change the page, and are remembered', {}, async page => {
+  await startCamera(page);
+  assert.equal(await page.isVisible('#word-en'), true);
+  await setSetting(page, 'english');
+  assert.equal(await page.isVisible('#word-en'), false);
+  const fingertips = () => page.evaluate(() => /** @type {any} */ (document.getElementById('finger-preview')).toDataURL());
+  const coloured = await fingertips();
+  await setSetting(page, 'fingerColours');
+  assert.notEqual(await fingertips(), coloured);
+  await page.reload();
+  await startCamera(page);
+  assert.equal(await page.isVisible('#word-en'), false);
+});
+
+pageTest('the page can go on by itself after a success', {}, async page => {
+  await startCamera(page);
+  await setSetting(page, 'autoNext');
+  await attempt(page, 'hello');
+  await see(page, '#success', 'שלום!');
+  await see(page, '#word-he', 'תודה');
+  await see(page, '#main', 'אני מוכן'); // the next attempt waits for the learner
+  await attempt(page, 'thankyou');
+  await attempt(page, 'thankyou', {}, '#second:has-text("עוד פעם")');
+  await see(page, '#success', 'תודה!');
+});
+
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
   await choose(page, 'שמח');
@@ -194,9 +225,15 @@ pageTest('free mode collects the words', {}, async page => {
   assert.equal(await page.isVisible('#main'), true);
 });
 
-pageTest('attempts can be exported and deleted', {}, async page => {
+pageTest('developer mode shows what was seen, and keeps attempts that can be exported and deleted', {}, async page => {
   await startCamera(page);
+  await attempt(page, 'mom'); // not kept, and not explained
+  assert.equal(await page.isVisible('#guesses'), false);
+  await setSetting(page, 'developer');
   await attempt(page, 'mom');
+  await see(page, '#guesses', 'אבא');
+  await see(page, '#speed', '20');
+  await page.click('#open-settings');
   await see(page, '#attempts-count', 'ניסיון אחד');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-attempts')]);
   const { format, tries } = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
@@ -223,9 +260,11 @@ pageTest('space starts and stops an attempt, except on a button', {}, async page
   await page.keyboard.press('Space');
   await see(page, '#main', 'אני מוכן');
 
-  await page.focus('#slow');
+  await page.click('#open-settings');
+  await page.focus('[data-setting="slow"]');
   await page.keyboard.press('Space');
-  assert.equal(await page.getAttribute('#slow', 'aria-pressed'), 'true');
+  assert.equal(await page.isChecked('[data-setting="slow"]'), true);
+  await page.keyboard.press('Escape');
   await see(page, '#main', 'אני מוכן');
 });
 

@@ -16,7 +16,7 @@
     <section id="welcome">
       <h1>לומדים לסמן</h1>
       <p class="language">שפת סימנים אמריקאית (ASL)</p>
-      <p id="status" role="status">הווידאו לא נשמר ולא נשלח. בתרגול נשמרות בדפדפן הזה נקודות של הגוף והפנים, ואפשר למחוק אותן.</p>
+      <p id="status" role="status">הכול קורה במכשיר שלך. הווידאו לא נשמר ולא נשלח.</p>
       <button class="main" id="start" aria-describedby="status">להפעיל מצלמה</button>
     </section>
 
@@ -26,9 +26,16 @@
       <div id="countdown" aria-hidden="true"></div>
       <div class="pills">
         <button class="pill" id="open-album"></button>
+        <button class="pill" id="open-settings" aria-label="הגדרות">
+          <svg aria-hidden="true" viewBox="0 0 22 22"><path d="M3 7h5M14 7h5M3 15h9M18 15h1"></path><circle cx="11" cy="7" r="2.8"></circle><circle cx="15" cy="15" r="2.8"></circle></svg>
+        </button>
         <button class="pill" id="mode">מצב חופשי</button>
       </div>
       <p id="picture-quality" role="status"></p>
+      <div id="guesses" hidden>
+        <div class="heading"><h2>מה המחשב ראה</h2><span id="speed"></span></div>
+        <div id="guess-rows"></div>
+      </div>
       <a class="pill" id="real-video" target="_blank" rel="noopener">
         <svg aria-hidden="true" viewBox="0 0 14 16"><path d="M2 2.2v11.6L12 8z"></path></svg>סרטון אמיתי
       </a>
@@ -78,26 +85,30 @@
     <button class="main" id="close-album">חזרה לתרגול</button>
   </dialog>
 
-  <section class="wide" id="guesses" hidden>
-    <h2>מה המחשב ראה</h2>
-    <div id="guess-rows"></div>
-  </section>
-
-  <section class="wide" id="attempts" hidden>
-    <span id="attempts-count"></span>
-    <button id="export-attempts">שמירת קובץ לשיפור הזיהוי</button>
-    <button id="clear-attempts">מחיקה</button>
-    <small>נקודות של הגוף והפנים בלבד, בלי וידאו.</small>
-  </section>
-
-  <footer>
-    <button id="slow" aria-pressed="false">הדגמה לאט</button>
-    <p>
-      שפת סימנים אמריקאית (ASL), לא ישראלית. ההדגמות הן תנועות של מסמנים אמיתיים מתוך
-      <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi>.
-      מודל הזיהוי: <bdi>hoyso48 (MIT)</bdi>, מעקב גוף: <bdi>MediaPipe (Apache 2.0)</bdi>.
-    </p>
-  </footer>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="title"><h2 id="settings-title">הגדרות</h2><button class="pill" id="close-settings">סיום</button></div>
+    <div class="notice">
+      <b>הסימנים: שפת סימנים אמריקאית (ASL)</b>
+      <p>בשפת הסימנים הישראלית הסימנים אחרים.</p>
+    </div>
+    <label class="setting"><span>להציג גם את המילה באנגלית</span><input type="checkbox" role="switch" data-setting="english"></label>
+    <label class="setting"><span>צבע לכל אצבע</span><span class="preview" aria-hidden="true"><canvas id="finger-preview" width="435" height="480"></canvas></span><input type="checkbox" role="switch" data-setting="fingerColours"></label>
+    <label class="setting"><span>הדגמה לאט</span><input type="checkbox" role="switch" data-setting="slow"></label>
+    <label class="setting"><span>להמשיך לבד למילה הבאה<small>אחרי הצלחה, בלי ללחוץ "הלאה".</small></span><input type="checkbox" role="switch" data-setting="autoNext"></label>
+    <label class="setting"><span>מצב מפתחים<small>מראה מה המחשב ראה אחרי כל ניסיון, ושומר את הניסיונות: נקודות של הגוף והפנים, בלי וידאו.</small></span><input type="checkbox" role="switch" data-setting="developer"></label>
+    <div id="attempts" hidden>
+      <p id="attempts-count"></p>
+      <button id="export-attempts">לשמור לקובץ</button>
+      <button class="second" id="clear-attempts">למחוק</button>
+    </div>
+    <details>
+      <summary>קרדיטים ורישיונות</summary>
+      <p>
+        ההדגמות הן תנועות של מסמנים אמיתיים מתוך <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi>, ושתיים מהן תוקנו.
+        מודל הזיהוי: <bdi>hoyso48 (MIT)</bdi>. מעקב גוף: <bdi>MediaPipe (Apache 2.0)</bdi>. הגופן: <bdi>Fredoka (OFL)</bdi>.
+      </p>
+    </details>
+  </dialog>
 
   <svg hidden>
     <symbol id="raised-hand" viewBox="3 3 26 80">

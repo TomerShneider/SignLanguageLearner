@@ -18,6 +18,7 @@ export class Demo {
     this.recordings = null; // word id -> its frames, and what describe() found in them
     this.word = null;
     this.slow = false;
+    this.colourFingertips = true;
     this.busy = false; // the recognition is working
     this.hidden = false;
     this.startTime = 0;
@@ -58,6 +59,6 @@ export class Demo {
     const { frames, traits } = this.recordings.get(this.word.id);
     const seconds = (now - this.startTime) / 1000;
     const pose = poseAt(frames, seconds, this.slow ? SLOW_SPEED : NORMAL_SPEED, this.word.repeat);
-    drawSticker(this.context, pose, traits, { mood: this.word.mood, colourFingertips: true });
+    drawSticker(this.context, pose, traits, { mood: this.word.mood, colourFingertips: this.colourFingertips });
   }
 }

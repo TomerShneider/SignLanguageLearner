@@ -1,17 +1,20 @@
 // The page: the words, practice mode and free mode.
 import { advise } from './advice.js';
-import { Album } from './album.js';
+import { Album, drawStill } from './album.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
 import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
 import { Demo } from './character/demo.js';
 import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
 import { MAX_SIGN, Recognizer } from './recognizer.js';
+import { changeSetting, settings } from './settings.js';
 import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
 const $ = id => document.getElementById(id);
 const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
+const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let mode = 'practice'; // or 'free'
@@ -42,6 +45,7 @@ const STEPS = {
 let step = 'ready';
 
 function setStep(newStep) {
+  clearTimeout(goingOn);
   step = newStep;
   document.body.dataset.step = step;
   const { main, second } = STEPS[step];
@@ -102,12 +106,13 @@ function nextWord() {
 
 // The attempt in progress, or null. Stopping sets it to null, and attempt() then ends by itself.
 let running = null;
+let goingOn; // the timer that goes on by itself after a success
 
 async function attempt() {
   const run = running = {};
   const stopped = () => running !== run;
   const word = current;
-  showGuesses([]);
+  hideGuesses();
 
   setStep('countdown');
   announce(`מתכוננים: ${word.he}`);
@@ -123,13 +128,16 @@ async function attempt() {
   $('time-left').classList.remove('running');
   if (stopped()) return;
   running = null;
-  showGuesses(decision.guesses);
-  keepAttempt(word, decision);
+  if (settings.developer) {
+    showGuesses(decision);
+    keepAttempt(word, decision);
+  }
   if (decision.word === word) succeed(word);
   else miss(explainMiss(decision, word));
 }
 
 function stop() {
+  hideGuesses();
   running = null;
   recognizer?.cancel();
   setStep('ready');
@@ -138,6 +146,7 @@ function stop() {
 function succeed(word) {
   album.add(word);
   setStep('yes');
+  if (settings.autoNext) goingOn = setTimeout(collect, CELEBRATION);
   announce(`${word.he}! בדיוק ככה.`);
 }
 
@@ -179,31 +188,36 @@ function explainMiss(decision, word) {
   return { seen, fix: advise(decision.frames, word) ?? word.how };
 }
 
-// The three closest words, so a miss can be understood.
-function showGuesses(guesses) {
+// The three closest words, for developers.
+function showGuesses({ guesses, fps }) {
   $('guesses').hidden = guesses.length === 0;
+  $('speed').textContent = fps ? `${fps} תמונות בשנייה` : '';
   $('guess-rows').innerHTML = guesses.slice(0, 3).map(({ word, share }) => {
     const percent = `${Math.round(share * 100)}%`;
     const isAsked = mode === 'practice' && word === current;
     return `<div class="${isAsked ? 'asked' : ''}">
-      <span>${word.he} <bdi lang="en">${word.en}</bdi></span><i style="width:${percent}"></i><span>${percent}</span>
+      <span>${word.he}</span><i style="width:${percent}"></i><span dir="ltr">${percent}</span>
     </div>`;
   }).join('');
 }
 
+function hideGuesses() {
+  $('guesses').hidden = true;
+}
+
 // --- Free mode ---
 
-function sayWord({ word, guesses }) {
+function sayWord(decision) {
+  const { word } = decision;
   said.push(word);
   announce(word.he);
-  showGuesses(guesses);
+  if (settings.developer) showGuesses(decision);
   refresh();
 }
 
 function setMode(newMode) {
   mode = newMode;
   stop();
-  showGuesses([]);
   recognizer?.reset();
   refresh();
 }
@@ -222,8 +236,8 @@ async function keepAttempt(word, decision) {
 
 async function refreshAttempts() {
   const count = await countAttempts();
-  $('attempts').hidden = count === 0;
-  $('attempts-count').textContent = count === 1 ? 'ניסיון אחד שמור בדפדפן הזה' : `${count} ניסיונות שמורים בדפדפן הזה`;
+  $('attempts').hidden = count === 0 || !settings.developer;
+  $('attempts-count').textContent = count === 1 ? 'ניסיון אחד, שמור רק במכשיר הזה.' : `${count} ניסיונות, שמורים רק במכשיר הזה.`;
 }
 
 function reportAttempts(error) {
@@ -310,6 +324,28 @@ function showQuality(text) {
   if ($('picture-quality').textContent !== text) $('picture-quality').textContent = text;
 }
 
+// --- Settings ---
+
+for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[data-setting]'))) {
+  input.checked = settings[input.dataset.setting];
+  input.onchange = () => {
+    changeSetting(input.dataset.setting, input.checked);
+    applySettings();
+  };
+}
+
+function applySettings() {
+  document.body.classList.toggle('no-english', !settings.english);
+  demo.setSlow(settings.slow);
+  demo.colourFingertips = settings.fingerColours;
+  if (demo.recordings) {
+    const look = { colourFingertips: settings.fingerColours };
+    album.draw(demo.recordings, look);
+    drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look);
+  }
+  refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
+}
+
 // --- Start ---
 
 // How much the character grows after a success: as much as the room above the words allows.
@@ -330,10 +366,11 @@ $('open-album').onclick = () => {
   page('album').showModal();
 };
 $('close-album').onclick = () => page('album').close();
-$('slow').onclick = () => {
-  demo.setSlow(!demo.slow);
-  $('slow').setAttribute('aria-pressed', String(demo.slow));
+$('open-settings').onclick = () => {
+  stop();
+  page('settings').showModal();
 };
+$('close-settings').onclick = () => page('settings').close();
 $('clear-said').onclick = () => {
   said = [];
   refresh();
@@ -346,14 +383,14 @@ $('clear-attempts').onclick = () => {
 // Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);
-  if (event.code !== 'Space' || target.closest('button, a') || !$('main').checkVisibility()) return;
+  if (event.code !== 'Space' || target.closest('button, a, dialog') || !$('main').checkVisibility()) return;
   event.preventDefault();
   if (!event.repeat) $(running ? 'second' : 'main').click();
 });
 
+applySettings();
 chooseWord(nextWord());
-refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
-demo.start().then(() => album.draw(demo.recordings, { colourFingertips: true })).catch(error => {
+demo.start().then(applySettings).catch(error => {
   console.error(error);
   $('demo-error').hidden = false;
 });
