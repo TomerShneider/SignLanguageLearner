@@ -77,6 +77,7 @@ function lowerArm(pose, amount) {
 // What stays the same through a recording.
 // headSize       compared with an average person of the same shoulder width
 // palmFacesUs    decided once per sign, because a hand seen from its edge would flicker between the two sides
+// zoom           1, or less when the hand goes down so far that the figure has to be smaller to show it
 // touching       the fingertip that touches the face, or null. The hand is drawn larger than life, and it grows around
 //                this fingertip, so that it still touches the same spot
 export function describe(frames) {
@@ -95,8 +96,18 @@ export function describe(frames) {
   return {
     headSize: Math.max(1, Math.min(1.25, headSize)),
     palmFacesUs: side < 0,
+    zoom: Math.min(1, LOWEST_SEEN / lowestHand(frames)),
     touching: fingertipOnFace(frames),
   };
+}
+
+// How far below the nose the middle of the hand goes, in shoulder widths.
+const LOWEST_SEEN = 1.12;
+function lowestHand(frames) {
+  return Math.max(...frames.map(frame => {
+    const width = distance(frame[LEFT_SHOULDER], frame[RIGHT_SHOULDER]);
+    return (middle(frame[HAND], frame[HAND + MIDDLE_BASE])[1] - frame[NOSE][1]) / width;
+  }));
 }
 
 function fingertipOnFace(frames) {

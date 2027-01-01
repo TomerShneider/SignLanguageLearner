@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 LEFT_SHOULDER, RIGHT_SHOULDER = 11, 12
+RIGHT_WRIST = slice(16, 23, 2)  # with the three points next to it that the body has on the hand
 LEFT_HAND = slice(25, 46)
 
 # x and y were each stored from 0 to 1, although the videos were 3 wide by 4 high. Without this, people look too wide.
@@ -23,6 +24,7 @@ WIDTH_TO_HEIGHT = 0.75
 # Where the tracker lost a finger, the demo would teach the wrong hand. These two recordings are corrected.
 MOM_FRAMES = 7  # later the tracker lost the thumb, which has to touch the chin
 WATER_FAN = {"middle": 24, "ring": 46}  # degrees between the index finger and the other raised fingers of the W
+WATER_AWAY = 0.2  # in shoulder widths. The recorded hand rests on the chin, but the sign is a tap.
 
 # Points within the hand.
 WRIST = 0
@@ -39,7 +41,19 @@ def read_demo(path, word):
     if word == "water":
         for frame in frames:
             raise_three_fingers(frame[-21:])
+        tap_the_chin(frames)
     return [[[round(x, 3), round(y, 3)] for x, y in frame] for frame in frames.tolist()]
+
+
+def tap_the_chin(frames):
+    """Starts and ends with the hand a little away from the chin, and touches it in the middle."""
+    for i, frame in enumerate(frames):
+        hand = frame[-21:]
+        away = hand[WRIST] - hand[INDEX[3]]
+        away *= WATER_AWAY * np.linalg.norm(frame[LEFT_SHOULDER] - frame[RIGHT_SHOULDER]) / np.linalg.norm(away)
+        part = 1 - np.sin(np.pi * i / (len(frames) - 1))
+        for points in (hand, frame[RIGHT_WRIST]):
+            points += away * part
 
 
 def raise_three_fingers(hand):

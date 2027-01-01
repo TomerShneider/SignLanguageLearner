@@ -22,7 +22,7 @@ const HAND_SCALE = 1.24; // the hand is drawn larger than life, because it is wh
 export function draw(context, width, height, pose, traits, { mood, colourFingertips, shirt = 0 }) {
   const clothes = SHIRTS[shirt % SHIRTS.length];
   // Everything is measured in shoulder widths. The nose stays at a fixed height.
-  const unit = Math.min(height / 2.8, width / 2.3);
+  const unit = Math.min(height / 2.8, width / 2.3) * traits.zoom;
   const centre = middle(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER])[0];
   const shoulders = distance(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER]);
   const points = pose.map(([x, y]) => [
