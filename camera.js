@@ -84,7 +84,7 @@ export function showPicture(canvas, picture, tracked) {
   }
 }
 
-// Is the picture good enough to recognise signs in? Returns what to tell the learner.
+// Is the picture good enough to recognise signs in? Returns what to tell the learner, or '' when all is well.
 export function judgePicture(frame, brightness) {
   if (!wasFound(frame, NOSE)) return 'לא רואים אותך. היכנס לתמונה.';
   const sides = [x(frame, LEFT_SHOULDER), x(frame, RIGHT_SHOULDER)]; // from 0 to 1 across the picture
@@ -92,5 +92,5 @@ export function judgePicture(frame, brightness) {
   const tooClose = Math.min(...sides) < 0.02 || Math.max(...sides) > 0.98 || shoulderHeight > 0.8;
   if (tooClose) return 'קרוב מדי. התרחק עד שרואים את הכתפיים והחזה.';
   if (brightness < DARK) return 'חשוך. הבהרתי את התמונה, אבל עוד אור יעזור לזיהוי.';
-  return 'רואים אותך טוב.';
+  return '';
 }

@@ -12,11 +12,8 @@ import { WORDS } from './words.js';
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const POP_TIME = 1700;
-const READ_TIME = 3200; // how long the learner gets to read what went wrong
-
 let mode = 'practice'; // or 'free'
-let current = WORDS[0];
+let current;
 let said = []; // the words recognised in free mode
 let cameraOn = false;
 let tracker = null; // these two are loaded when the camera is first turned on
@@ -24,6 +21,52 @@ let recognizer = null;
 
 const learned = loadLearned(); // ids of words
 const demo = new Demo($('demo'));
+
+// --- What the page shows ---
+
+// The step of an attempt decides what the two buttons at the bottom say and do. style.css moves the rest.
+const STEPS = {
+  ready: { main: ['אני מוכן', () => attempt()] },
+  countdown: { main: ['מתכוננים…'], second: ['לעצור', () => stop()] },
+  signing: { main: ['עכשיו, תסמן'], second: ['לעצור', () => stop()] },
+  yes: { main: ['הלאה', () => collect()], second: ['עוד פעם', () => attempt()] },
+  miss: { main: ['עוד פעם', () => attempt()], second: ['מילה אחרת', () => chooseWord(nextWord())] },
+};
+let step = 'ready';
+
+function setStep(newStep) {
+  step = newStep;
+  document.body.dataset.step = step;
+  const { main, second } = STEPS[step];
+  setButton($('main'), main);
+  setButton($('second'), second);
+  $('second').hidden = !second;
+  demo.setDetail(step === 'yes' ? 3 : 2);
+  demo.busy = step === 'signing';
+}
+
+// A button without an action only tells what is happening. It keeps the focus, so it is not really disabled.
+function setButton(button, [text, action] = ['', undefined]) {
+  button.textContent = text;
+  button.onclick = action ?? null;
+  button.setAttribute('aria-disabled', String(!action));
+}
+
+// For screen readers, because what changed may be far from the focus.
+const announce = text => { $('announcement').textContent = text; };
+
+// Brings the page in line with the state above.
+function refresh() {
+  document.body.dataset.view = cameraOn ? mode : 'welcome';
+  demo.hidden = !cameraOn || mode === 'free';
+  $('mode').textContent = mode === 'practice' ? 'מצב חופשי' : 'תרגול';
+  $('said-words').textContent = said.map(word => word.en).join('  ');
+  $('count').textContent = `${learned.size} מתוך ${WORDS.length} מילים`;
+  for (const [word, button] of wordButtons) {
+    button.querySelector('.learned').toggleAttribute('hidden', !learned.has(word.id));
+    button.setAttribute('aria-current', String(word === current));
+  }
+}
 
 // --- Words ---
 
@@ -47,32 +90,30 @@ function markLearned(word) {
 
 const wordButtons = new Map(WORDS.map(word => {
   const button = document.createElement('button');
-  button.innerHTML = `<span dir="ltr" lang="en">${word.en}</span><small>${word.he}</small>
+  button.innerHTML = `${word.he}<small dir="ltr" lang="en">${word.en}</small>
     <span class="learned" role="img" aria-label="נלמדה" hidden>✓</span>`;
   button.onclick = () => {
     chooseWord(word);
-    if (!practiceRun) scrollTo({ top: 0, behavior: 'smooth' });
+    scrollTo({ top: 0, behavior: 'smooth' });
   };
   $('words').append(button);
   return [word, button];
 }));
 
-function showWord(word) {
+// Shows a word and waits until the learner is ready.
+function chooseWord(word) {
+  stop();
   current = word;
-  $('word-en').textContent = word.en;
-  $('word-he').textContent = word.he;
+  for (const place of ['word', 'success']) {
+    $(`${place}-he`).textContent = word.he;
+    $(`${place}-en`).textContent = word.en;
+  }
+  $('success-he').append('!');
+  document.body.style.setProperty('--letters', String(Math.max(...word.he.split(' ').map(part => part.length))));
   $('how').textContent = word.how;
   $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
   demo.show(word);
   refresh();
-}
-
-// The learner picked a word. A practice in progress starts again with it.
-function chooseWord(word) {
-  const practising = practiceRun !== null;
-  if (practising) stopPractice();
-  showWord(word);
-  if (practising) practice();
 }
 
 // The next word in the list that was not learned yet, or simply the next one when all were.
@@ -82,43 +123,68 @@ function nextWord() {
   return following.find(word => !learned.has(word.id)) ?? following[0];
 }
 
-// Brings the page in line with the state above.
-function refresh() {
-  for (const [word, button] of wordButtons) {
-    button.querySelector('.learned').toggleAttribute('hidden', !learned.has(word.id));
-    button.setAttribute('aria-current', String(word === current));
+// --- Practice mode ---
+
+// The attempt in progress, or null. Stopping sets it to null, and attempt() then ends by itself.
+let running = null;
+
+async function attempt() {
+  const run = running = {};
+  const stopped = () => running !== run;
+  const word = current;
+  showGuesses([]);
+
+  setStep('countdown');
+  announce(`מתכוננים: ${word.he}`);
+  for (const number of [3, 2, 1]) {
+    $('countdown').textContent = String(number);
+    await wait(700);
+    if (stopped()) return;
   }
-  $('count').textContent = learned.size ? `הצלחת ${learned.size} מתוך ${WORDS.length} מילים` : `${WORDS.length} המילים הראשונות`;
-  $('practice-mode').setAttribute('aria-pressed', String(mode === 'practice'));
-  $('free-mode').setAttribute('aria-pressed', String(mode === 'free'));
-  $('practice').hidden = !cameraOn || mode !== 'practice';
-  $('said').hidden = mode !== 'free';
-  $('said-words').textContent = said.map(word => word.en).join('  ');
+
+  setStep('signing');
+  announce(`עכשיו! ${word.he}`);
+  const decision = await recognizer.record(() => $('time-left').classList.add('running'));
+  $('time-left').classList.remove('running');
+  if (stopped()) return;
+  running = null;
+  showGuesses(decision.guesses);
+  keepAttempt(word, decision);
+  if (decision.word === word) succeed(word);
+  else miss(explainMiss(decision, word));
 }
 
-// --- Messages over the camera ---
-
-let tipTimer, popTimer;
-
-// Without a time, the tip stays until the next one.
-function showTip(text, time) {
-  clearTimeout(tipTimer);
-  $('tip').textContent = text;
-  $('tip').hidden = false;
-  if (time) tipTimer = setTimeout(hideTip, time);
+function stop() {
+  running = null;
+  recognizer?.cancel();
+  setStep('ready');
 }
 
-function hideTip() {
-  $('tip').hidden = true;
+function succeed(word) {
+  markLearned(word);
+  refresh();
+  setStep('yes');
+  announce(`${word.he}! בדיוק ככה.`);
 }
 
-function popWord(word) {
-  hideTip();
-  $('pop-en').textContent = word.en;
-  $('pop-he').textContent = word.he;
-  $('pop').hidden = false;
-  clearTimeout(popTimer);
-  popTimer = setTimeout(() => { $('pop').hidden = true; }, POP_TIME);
+function miss({ seen, fix }) {
+  $('missed').textContent = seen;
+  $('how').textContent = fix;
+  setStep('miss');
+  announce(`${seen} ${fix}`);
+}
+
+function collect() {
+  chooseWord(nextWord());
+}
+
+// What went wrong, and what to do about it.
+function explainMiss(decision, word) {
+  if (decision.noHand) return { seen: 'לא ראיתי יד.', fix: 'תתרחק קצת, כך שהידיים בתוך התמונה.' };
+  if (decision.fps < 6) return { seen: 'התמונה איטית מדי.', fix: 'תסגור תוכנות כבדות ותנסה שוב.' };
+  if (decision.twoHands && !word.twoHands) return { seen: 'ראיתי שתי ידיים למעלה.', fix: 'הסימן הזה ביד אחת.' };
+  const seen = decision.word ? `כמעט. זה יצא ${decision.word.he}.` : 'כמעט.';
+  return { seen, fix: advise(decision.frames, word) ?? word.how };
 }
 
 // The three closest words, so a miss can be understood.
@@ -133,91 +199,20 @@ function showGuesses(guesses) {
   }).join('');
 }
 
-// --- Practice mode ---
-
-// The practice in progress, or null. Stopping sets it to null, and the loop in practice() then ends by itself.
-let practiceRun = null;
-
-async function practice() {
-  const run = practiceRun = {};
-  const stopped = () => practiceRun !== run;
-  $('practice').textContent = 'עצור';
-  if (innerWidth <= 700) $('camera').scrollIntoView({ block: 'center' });
-
-  while (!stopped()) {
-    const word = current;
-    showTip(`מתכוננים: ${word.he} (${word.en})`);
-    $('countdown').hidden = false;
-    for (const number of [3, 2, 1]) {
-      $('countdown').textContent = String(number);
-      await wait(700);
-      if (stopped()) return;
-    }
-    $('countdown').hidden = true;
-
-    const decision = await recordSign(word);
-    if (stopped()) return;
-    showGuesses(decision.guesses);
-    keepAttempt(word, decision);
-
-    if (decision.word === word) {
-      markLearned(word);
-      popWord(word);
-      refresh();
-      await wait(POP_TIME);
-      if (stopped()) return;
-      showWord(nextWord());
-      $('guesses').hidden = true;
-    } else {
-      showTip(explainMiss(decision, word));
-      await wait(READ_TIME);
-    }
-  }
-}
-
-function stopPractice() {
-  practiceRun = null;
-  recognizer?.cancel();
-  hideTip();
-  $('countdown').hidden = true;
-  $('time-left').hidden = true;
-  $('practice').textContent = 'התחל תרגול';
-}
-
-async function recordSign(word) {
-  const bar = $('time-left');
-  showTip(`עכשיו! ${word.he}`);
-  bar.hidden = false;
-  const decision = await recognizer.record(() => bar.classList.add('running'));
-  bar.hidden = true;
-  bar.classList.remove('running');
-  return decision;
-}
-
-function explainMiss(decision, word) {
-  if (decision.noHand) return 'לא ראיתי יד. התרחק קצת, כך שהידיים בתוך התמונה.';
-  if (decision.fps < 6) return 'התמונה איטית מדי. סגור תוכנות כבדות ונסה שוב.';
-  if (decision.twoHands && !word.twoHands) return 'ראיתי שתי ידיים למעלה. הסימן הזה ביד אחת.';
-  const seen = decision.word ? `זה נראה לי כמו ${decision.word.he} (${decision.word.en}).` : 'כמעט.';
-  const fix = advise(decision.frames, word) ?? 'הסתכל בהדגמה, עוד רגע מנסים שוב.';
-  return `${seen} ${fix}`;
-}
-
 // --- Free mode ---
 
 function sayWord({ word, guesses }) {
   said.push(word);
-  popWord(word);
+  announce(word.he);
   showGuesses(guesses);
   refresh();
 }
 
 function setMode(newMode) {
   mode = newMode;
-  stopPractice();
-  $('guesses').hidden = true;
+  stop();
+  showGuesses([]);
   recognizer?.reset();
-  if (cameraOn && mode === 'free') showTip('סמן מילה אחת בכל פעם, עם הפסקה קצרה ביניהן.', 4000);
   refresh();
 }
 
@@ -261,19 +256,16 @@ async function startCamera() {
     video = await openCamera();
     if (!recognizer) await loadRecognition();
     cameraOn = true;
-    $('welcome').hidden = true;
     refresh();
-    $(mode === 'practice' ? 'practice' : 'free-mode').focus({ preventScroll: true }); // the button that had it is gone
-    if (mode === 'practice') showTip('ודא שרואים אותך מהראש עד המותניים, ואז לחץ על התחל תרגול.');
+    $(mode === 'practice' ? 'main' : 'mode').focus({ preventScroll: true }); // the button that had it is gone
     await watch(video);
   } catch (error) {
     console.error(error);
     if (video) closeCamera(video);
     showStatus(CAMERA_ERRORS[error.name] ?? (cameraOn ? 'הזיהוי נעצר בגלל תקלה.' : 'הטעינה נכשלה. בדוק את החיבור לאינטרנט.'));
     cameraOn = false;
-    stopPractice();
+    stop();
     showQuality('');
-    $('welcome').hidden = false;
     if (CAMERA_ERRORS[error.name]) {
       $('start').textContent = 'לנסות שוב';
     } else {
@@ -328,13 +320,19 @@ function showQuality(text) {
 
 // --- Start ---
 
+// How much the character grows after a success: as much as the room above the words allows.
+function fitToScreen() {
+  const WORDS_HEIGHT = 410, CHARACTER_HEIGHT = 255;
+  const grown = Math.min(1.6, innerWidth / 280, (innerHeight - WORDS_HEIGHT) / CHARACTER_HEIGHT);
+  document.body.style.setProperty('--grown', String(Math.max(0.6, grown)));
+}
+addEventListener('resize', fitToScreen);
+fitToScreen();
+
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
 $('start').onclick = startCamera;
-$('practice').onclick = () => practiceRun ? stopPractice() : practice();
-$('practice-mode').onclick = () => setMode('practice');
-$('free-mode').onclick = () => setMode('free');
-$('next').onclick = () => chooseWord(nextWord());
+$('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
 $('slow').onclick = () => {
   demo.setSlow(!demo.slow);
   $('slow').setAttribute('aria-pressed', String(demo.slow));
@@ -348,15 +346,15 @@ $('clear-attempts').onclick = () => {
   if (confirm('למחוק את כל הניסיונות השמורים? אי אפשר לשחזר אותם.')) clearAttempts().then(refreshAttempts).catch(reportAttempts);
 };
 
-// Space starts and stops practice, unless a button or link has the focus and uses it itself.
+// Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);
-  if (event.code !== 'Space' || target.closest('button, a') || $('practice').hidden) return;
+  if (event.code !== 'Space' || target.closest('button, a') || !$('main').checkVisibility()) return;
   event.preventDefault();
-  if (!event.repeat) $('practice').click();
+  if (!event.repeat) $(running ? 'second' : 'main').click();
 });
 
-showWord(current);
+chooseWord(nextWord());
 refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
 demo.start().catch(error => {
   console.error(error);

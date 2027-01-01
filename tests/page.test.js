@@ -62,86 +62,101 @@ const see = (page, selector, text) => page.locator(selector).filter({ hasText: t
 
 async function startCamera(page) {
   await page.click('#start');
-  await page.locator('#welcome').waitFor({ state: 'hidden' });
+  await page.locator('#camera').waitFor();
 }
 
 // After a failure, the button loads the page again.
 const reload = page => Promise.all([page.waitForEvent('load'), page.click('#start:has-text("טעינה מחדש")')]);
 
-// Starts practice, or waits for its next round, and ends the attempt as the test wishes.
-async function attempt(page, id, details = {}) {
-  await see(page, '#tip', 'עכשיו!');
+// Presses the button that starts an attempt, and ends the attempt as the test wishes.
+async function attempt(page, id, details = {}, button = '#main') {
+  await page.click(button);
+  await see(page, '#main', 'עכשיו, תסמן');
   await page.evaluate(([word, more]) => globalThis.finishAttempt(word, more), [id, details]);
 }
 
+const choose = (page, word) => page.click(`#words button:has-text("${word}")`);
+
 // --- Using the page ---
 
-pageTest('a learned word pops up, is remembered, and the next one follows', {}, async page => {
+pageTest('a learned word is celebrated and remembered, and the next one follows', {}, async page => {
   await startCamera(page);
-  await page.click('#words button:has-text("DAD")');
-  await page.click('#practice');
+  await choose(page, 'DAD');
   await attempt(page, 'dad');
-  await see(page, '#pop', 'DAD');
-  await see(page, '#count', 'הצלחת 1 מתוך 15');
-  await page.locator('#word-en').filter({ hasNotText: 'DAD' }).waitFor();
-
-  await page.click('#practice');
-  assert.equal(await page.textContent('#practice'), 'התחל תרגול');
-  assert.equal(await page.isVisible('#countdown'), false);
+  await see(page, '#success', 'אבא!');
+  await see(page, '#count', '1 מתוך 15');
+  await page.click('#main:has-text("הלאה")');
+  await see(page, '#word-en', 'BYE');
+  await see(page, '#main', 'אני מוכן');
   await page.reload();
-  await see(page, '#count', 'הצלחת 1 מתוך 15');
+  await see(page, '#count', '1 מתוך 15');
 });
 
-pageTest('a miss is explained, and the same word is tried again', {}, async page => {
+pageTest('after a success the same word can be tried again', {}, async page => {
   await startCamera(page);
-  await page.click('#words button:has-text("DAD")');
-  await page.keyboard.press('Tab'); // so that Space does not press the word again
-  await page.click('#practice');
+  await attempt(page, 'hello');
+  await see(page, '#success', 'שלום!');
+  await attempt(page, 'hello', {}, '#second:has-text("עוד פעם")');
+  await see(page, '#success', 'שלום!');
+});
+
+pageTest('a miss is explained, and the learner chooses how to go on', {}, async page => {
+  await startCamera(page);
+  await choose(page, 'DAD');
   await attempt(page, 'mom');
-  await see(page, '#tip', 'זה נראה לי כמו אמא');
+  await see(page, '#missed', 'זה יצא אמא');
   await see(page, '#guesses', 'DAD');
   await attempt(page, null, { noHand: true, guesses: [] });
-  await see(page, '#tip', 'לא ראיתי יד');
+  await see(page, '#missed', 'לא ראיתי יד');
   await attempt(page, null, { twoHands: true });
-  await see(page, '#tip', 'ראיתי שתי ידיים');
-  assert.equal(await page.textContent('#word-en'), 'DAD');
+  await see(page, '#missed', 'ראיתי שתי ידיים');
+  await see(page, '#word-en', 'DAD');
+  await page.click('#second:has-text("מילה אחרת")');
+  await see(page, '#word-en', 'BYE');
+  await see(page, '#how', 'האצבעות מתקפלות'); // not the explanation of the miss
 });
 
-pageTest('choosing another word during an attempt starts again with that word', {}, async page => {
+pageTest('an attempt can be stopped, and choosing another word stops it too', {}, async page => {
   await startCamera(page);
-  await page.click('#practice');
-  await see(page, '#tip', 'עכשיו! שלום');
-  await page.click('#words button:has-text("DAD")');
-  await see(page, '#tip', 'עכשיו! אבא');
+  await page.click('#main');
+  await page.click('#second:has-text("לעצור")');
+  await see(page, '#main', 'אני מוכן');
+  await page.waitForTimeout(2500); // the countdown must not go on by itself
+  await see(page, '#main', 'אני מוכן');
+
+  await page.click('#main');
+  await see(page, '#main', 'עכשיו, תסמן');
+  await choose(page, 'DAD');
+  await see(page, '#word-en', 'DAD');
   await attempt(page, 'dad');
-  await see(page, '#pop', 'DAD');
+  await see(page, '#success', 'אבא!');
 });
 
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
-  await page.click('#words button:has-text("HAPPY")');
-  await page.click('#practice');
+  await choose(page, 'HAPPY');
   await attempt(page, null, { twoHands: true });
-  await see(page, '#tip', 'כמעט');
+  await see(page, '#missed', 'כמעט');
 });
 
 pageTest('a word from free mode does not show up in practice', {}, async page => {
   await startCamera(page);
-  await page.click('#free-mode');
+  await page.click('#mode');
   await page.evaluate(() => {
     globalThis.pushTakes = 500;
     globalThis.sayNext('mom');
   });
   await page.waitForTimeout(200);
-  await page.click('#practice-mode');
+  await page.click('#mode');
   await page.waitForTimeout(600);
-  assert.equal(await page.isVisible('#pop'), false);
+  await see(page, '#main', 'אני מוכן');
+  assert.equal(await page.textContent('#announcement'), '');
 });
 
 pageTest('free mode collects the words', {}, async page => {
   await startCamera(page);
-  await page.click('#free-mode');
-  assert.equal(await page.isVisible('#practice'), false);
+  await page.click('#mode');
+  assert.equal(await page.isVisible('#main'), false);
   for (const id of ['mom', 'hello']) {
     await page.evaluate(word => globalThis.sayNext(word), id);
     await see(page, '#said-words', id.toUpperCase());
@@ -149,13 +164,12 @@ pageTest('free mode collects the words', {}, async page => {
   assert.equal(await page.textContent('#said-words'), 'MOM  HELLO');
   await page.click('#clear-said');
   assert.equal(await page.textContent('#said-words'), '');
-  await page.click('#practice-mode');
-  assert.equal(await page.isVisible('#practice'), true);
+  await page.click('#mode');
+  assert.equal(await page.isVisible('#main'), true);
 });
 
 pageTest('attempts can be exported and deleted', {}, async page => {
   await startCamera(page);
-  await page.click('#practice');
   await attempt(page, 'mom');
   await see(page, '#attempts-count', 'ניסיון אחד');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-attempts')]);
@@ -172,24 +186,21 @@ pageTest('attempts can be exported and deleted', {}, async page => {
   await page.locator('#attempts').waitFor({ state: 'hidden' });
 });
 
-pageTest('space starts and stops practice, except on a button', {}, async page => {
+pageTest('space starts and stops an attempt, except on a button', {}, async page => {
   await startCamera(page);
-  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
-  await page.keyboard.press('Space');
-  await see(page, '#practice', 'עצור');
-  await page.keyboard.press('Space');
-  await see(page, '#practice', 'התחל תרגול');
-  assert.equal(await page.isVisible('#tip'), false);
-
+  const leaveButtons = () => page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  await leaveButtons();
   await page.keyboard.down('Space');
   await page.keyboard.down('Space'); // a key that is held down repeats
   await page.keyboard.up('Space');
-  await see(page, '#practice', 'עצור');
+  await see(page, '#second', 'לעצור');
   await page.keyboard.press('Space');
+  await see(page, '#main', 'אני מוכן');
+
   await page.focus('#slow');
   await page.keyboard.press('Space');
   assert.equal(await page.getAttribute('#slow', 'aria-pressed'), 'true');
-  assert.equal(await page.textContent('#practice'), 'התחל תרגול');
+  await see(page, '#main', 'אני מוכן');
 });
 
 pageTest('the page fits a phone', {}, async page => {
@@ -231,21 +242,23 @@ const blocked = name => page => page.addInitScript(property => {
 for (const storage of ['localStorage', 'indexedDB', 'caches']) {
   pageTest(`practice works when the browser blocks ${storage}`, { prepare: blocked(storage) }, async page => {
     await startCamera(page);
-    await page.click('#practice');
     await attempt(page, 'hello');
-    await see(page, '#pop', 'HELLO');
-    await see(page, '#count', 'הצלחת 1 מתוך 15');
+    await see(page, '#success', 'שלום!');
+    await see(page, '#count', '1 מתוך 15');
   });
 }
 
 pageTest('damaged progress starts from zero', {
   prepare: page => page.addInitScript(() => localStorage.setItem('signs-done', '{oops')),
 }, async page => {
-  await see(page, '#count', '15 המילים הראשונות');
+  await see(page, '#count', '0 מתוך 15');
   assert.equal(await page.locator('#words button').count(), 15);
 });
 
-pageTest('a demo that does not load says so', { prepare: fails('demos.json') }, page => see(page, '#demo-error', ''));
+pageTest('a demo that does not load says so', { prepare: fails('demos.json') }, async page => {
+  await startCamera(page);
+  await see(page, '#demo-error', 'לא נטענה');
+});
 
 for (const file of ['signs.onnx', 'labels.json']) {
   pageTest(`a failed download of ${file} can be tried again`, { prepare: fails(file) }, async page => {
@@ -266,13 +279,13 @@ pageTest('without access to a camera the page explains why', {
 
 pageTest('a crash in the middle of practice stops it, and the camera can be restarted', {}, async page => {
   await startCamera(page);
-  await page.click('#practice');
+  await page.click('#main');
   await page.evaluate(() => { globalThis.trackerCrashes = true; });
   await see(page, '#status', 'הזיהוי נעצר');
-  assert.equal(await page.isVisible('#practice'), false);
+  assert.equal(await page.isVisible('#main'), false);
   await reload(page);
   await startCamera(page);
-  await see(page, '#practice', 'התחל תרגול');
+  await see(page, '#main', 'אני מוכן');
 });
 
 pageTest('unplugging the camera is noticed', {
@@ -319,6 +332,6 @@ pageTest('a library that failed to load works after loading the page again', {
 pageTest('the real models load and look for a person', { realModels: true }, async page => {
   await startCamera(page);
   await see(page, '#picture-quality', 'לא רואים אותך'); // the made-up camera shows no one
-  await page.click('#practice');
-  await see(page, '#tip', 'לא ראיתי יד');
+  await page.click('#main');
+  await see(page, '#missed', 'לא ראיתי יד');
 });

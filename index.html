@@ -2,57 +2,78 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>לומדים לסמן</title>
-  <meta name="description" content="תרגול שפת סימנים אמריקאית מול המצלמה: מסמנים מילה, והיא קופצת על המסך.">
+  <meta name="description" content="תרגול שפת סימנים אמריקאית מול המצלמה: מסמנים מילה, וכל הצלחה הופכת למדבקה.">
+  <meta name="theme-color" content="#c6eedd">
   <link rel="icon" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.png"> <!-- for the home screen of a phone -->
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header>
-    <h1>לומדים לסמן</h1>
-    <div class="modes" role="group" aria-label="מצב">
-      <button id="practice-mode">תרגול</button>
-      <button id="free-mode">חופשי</button>
-    </div>
-  </header>
-
+<!-- data-view: welcome, practice or free. data-step: where the attempt is, see STEPS in app.js. style.css shows what each needs. -->
+<body data-view="welcome" data-step="ready">
   <main>
-    <div>
-      <section class="stage" aria-label="מצלמה">
-        <canvas id="camera"></canvas>
-        <div id="welcome">
-          <p id="status" role="status">המצלמה מזהה את הסימן שלך ומקפיצה את המילה. הווידאו לא נשמר ולא נשלח. בתרגול נשמרות בדפדפן הזה נקודות של הגוף והפנים, ואפשר למחוק אותן.</p>
-          <button id="start" aria-describedby="status">הפעלת מצלמה</button>
-        </div>
-        <div id="countdown" aria-hidden="true" hidden></div>
-        <div id="time-left" hidden><i></i></div>
-        <div aria-live="polite">
-          <p id="tip" hidden></p>
-          <div id="pop" hidden><b id="pop-en" lang="en"></b><span id="pop-he"></span></div>
-        </div>
-      </section>
+    <section id="welcome">
+      <h1>לומדים לסמן</h1>
+      <p class="language">שפת סימנים אמריקאית (ASL)</p>
+      <p id="status" role="status">הווידאו לא נשמר ולא נשלח. בתרגול נשמרות בדפדפן הזה נקודות של הגוף והפנים, ואפשר למחוק אותן.</p>
+      <button class="main" id="start" aria-describedby="status">להפעיל מצלמה</button>
+    </section>
+
+    <section id="camera-box" aria-label="מצלמה">
+      <canvas id="camera"></canvas>
+      <svg id="time-left" aria-hidden="true"><rect width="100%" height="100%" rx="42" pathLength="100"></rect></svg>
+      <div id="countdown" aria-hidden="true"></div>
+      <div class="pills">
+        <button class="pill" id="mode">מצב חופשי</button>
+      </div>
       <p id="picture-quality" role="status"></p>
-      <section id="guesses" aria-live="polite" hidden>
-        <h2>מה המחשב ראה</h2>
-        <div id="guess-rows"></div>
-      </section>
+      <a class="pill" id="real-video" target="_blank" rel="noopener">
+        <svg aria-hidden="true" viewBox="0 0 14 16"><path d="M2 2.2v11.6L12 8z"></path></svg>סרטון אמיתי
+      </a>
+    </section>
+
+    <section id="lesson">
+      <h2 id="word-he"></h2>
+      <p class="english" id="word-en" lang="en"></p>
+      <p id="missed"></p>
+      <p id="how"></p>
+      <p id="demo-error" hidden>ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.</p>
+    </section>
+
+    <section id="success">
+      <p id="success-he"></p>
+      <p class="english" id="success-en" lang="en"></p>
+      <p>בדיוק ככה. המדבקה שלך.</p>
+    </section>
+
+    <!-- Raised hands, shaking: how the Deaf applaud. -->
+    <div id="applause" aria-hidden="true">
+      <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
+      <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
+      <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
+      <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
+      <svg viewBox="3 3 26 80"><use href="#raised-hand"></use></svg>
     </div>
 
-    <section class="lesson">
-      <button id="practice" hidden>התחל תרגול</button>
-      <div class="word"><b id="word-en" lang="en"></b><span id="word-he"></span></div>
-      <canvas id="demo" role="img" aria-label="הדגמה של הסימן"></canvas>
-      <p id="demo-error" hidden>ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.</p>
-      <p id="how"></p>
-      <div class="actions">
-        <button class="primary" id="next">המילה הבאה</button>
-        <button id="slow" aria-pressed="false">הילוך איטי</button>
-        <a id="real-video" target="_blank" rel="noopener">סרטון של אדם אמיתי</a>
-      </div>
+    <canvas id="demo" role="img" aria-label="הדמות מדגימה את הסימן"></canvas>
+
+    <section id="said">
+      <p id="said-words" lang="en"></p>
+      <button class="second" id="clear-said">להתחיל משפט חדש</button>
     </section>
+
+    <div id="buttons">
+      <button class="main" id="main"></button>
+      <button class="second" id="second"></button>
+    </div>
+    <p class="unseen" id="announcement" role="status"></p>
   </main>
+
+  <section class="wide" id="guesses" hidden>
+    <h2>מה המחשב ראה</h2>
+    <div id="guess-rows"></div>
+  </section>
 
   <section class="wide" id="attempts" hidden>
     <span id="attempts-count"></span>
@@ -61,20 +82,23 @@
     <small>נקודות של הגוף והפנים בלבד, בלי וידאו.</small>
   </section>
 
-  <section class="wide" id="said" hidden>
-    <span id="said-words"></span>
-    <button id="clear-said">ניקוי</button>
-  </section>
-
   <footer>
     <h2 id="count"></h2>
     <div id="words"></div>
+    <button id="slow" aria-pressed="false">הדגמה לאט</button>
     <p>
       שפת סימנים אמריקאית (ASL), לא ישראלית. ההדגמות הן תנועות של מסמנים אמיתיים מתוך
       <bdi>Google Isolated Sign Language Recognition (CC BY 4.0)</bdi>.
       מודל הזיהוי: <bdi>hoyso48 (MIT)</bdi>, מעקב גוף: <bdi>MediaPipe (Apache 2.0)</bdi>.
     </p>
   </footer>
+
+  <svg hidden>
+    <symbol id="raised-hand" viewBox="3 3 26 80">
+      <g class="edge"><path d="M11 17V9m4 7V7m4 9V8m4 9v-6M11 19l-4-4"></path><path class="arm" d="M17 22v70"></path><rect x="9.5" y="15" width="15" height="9.8" rx="4"></rect></g>
+      <g><path d="M11 17V9m4 7V7m4 9V8m4 9v-6M11 19l-4-4"></path><path class="arm" d="M17 22v70"></path><rect x="9.5" y="15" width="15" height="9.8" rx="4"></rect></g>
+    </symbol>
+  </svg>
 
   <script src="ort/ort.wasm.min.js"></script>
   <script src="mp/holistic.js"></script>
