@@ -71,13 +71,18 @@ function setButton(button, /** @type {any[]} */ [key, action] = ['stop']) {
 // For screen readers, because what changed may be far from the focus.
 const announce = message => { $('announcement').textContent = message; };
 
+// They read out every change of a text like this, so change it only when there is something new.
+function setSpoken(element, message) {
+  if (element.textContent !== message) element.textContent = message;
+}
+
 // Brings the page in line with the state above.
 function refresh() {
   document.body.dataset.view = cameraOn ? mode : 'welcome';
   demo.hidden = cameraOn && mode === 'free';
   const shown = cameraOn ? current : GREETING;
   if (demo.word !== shown) demo.show(shown);
-  $('status').textContent = text(status);
+  setSpoken($('status'), text(status));
   setButton($('start'), [start.label, start.action]);
   $('mode').textContent = text(mode === 'practice' ? 'freeMode' : 'practice');
   showSaid();
@@ -357,11 +362,7 @@ async function watch(video) {
   }
 }
 
-// Screen readers announce every change, so change it only when there is something new.
-function showQuality(key) {
-  const quality = key ? text(key) : '';
-  if ($('picture-quality').textContent !== quality) $('picture-quality').textContent = quality;
-}
+const showQuality = key => setSpoken($('picture-quality'), key ? text(key) : '');
 
 // --- Settings ---
 

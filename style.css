@@ -93,11 +93,12 @@ body:not([data-step=miss]) #missed { display: none; }
   transform-origin: 50% 100%;
   transition: transform .95s var(--smooth);
 }
+@media (max-width: 350px) { #demo { transform: translate(-58px, -128px) rotate(-6deg) scale(.85); } }
 [data-view=welcome] #demo,
 [data-step=yes] #demo { transform: translate(calc(min(100vw, 520px) / 2 - 136px), calc(61px * var(--large) - 395px)) rotate(3deg) scale(var(--large)); }
 
 #success { position: absolute; inset: auto 24px 218px; text-align: center; }
-#success-name { font-size: min(104px, 560px / var(--all-letters)); white-space: nowrap; font-weight: 600; line-height: 1; letter-spacing: -2px; }
+#success-name { font-size: min(104px, (100vw - 48px) * 1.45 / var(--all-letters), 560px / var(--all-letters)); white-space: nowrap; font-weight: 600; line-height: 1; letter-spacing: -2px; }
 #success .english { margin: 6px 0 8px; font-size: 26px; text-align: center; }
 
 #applause { position: absolute; inset: auto 0 -26px; display: flex; justify-content: center; height: 230px; }
