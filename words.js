@@ -57,10 +57,10 @@ export const WORDS = [
   {
     id: 'mom', en: 'MOM', he: 'אמא',
     how: {
-      he: 'יד פתוחה, האגודל נוגע בסנטר.',
-      en: 'Open hand, thumb on your chin.',
+      he: 'יד פתוחה, האצבעות למעלה, והאגודל נוגע בסנטר.',
+      en: 'Open hand, fingers up, thumb on your chin.',
     },
-    palm: [0.27, 0.49], fingers: '1111', repeat: true,
+    palm: [0.27, 0.49], fingers: '1111',
   },
   {
     id: 'dad', en: 'DAD', he: 'אבא',
