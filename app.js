@@ -21,11 +21,8 @@ const WIDE = matchMedia('(min-width: 900px) and (min-height: 600px)'); // the sa
 const live = new Live(camera, $('hand-lines'), problem => setSpoken($('picture-quality'), problem ? text(problem) : ''));
 const demo = new Demo($('demo'));
 const album = new Album($('stickers'), WORDS, practise);
-const lesson = new Lesson({
-  live, demo, album,
-  onWord: refresh,
-  stickerPlace: () => WIDE.matches ? album.stickerOf(lesson.word) : $('open-album'),
-});
+const parts = { live, demo, onChange: refresh };
+const lesson = new Lesson(parts, album, () => WIDE.matches ? album.stickerOf(lesson.word) : $('open-album'));
 const freeMode = new FreeMode(live, demo);
 
 // --- From screen to screen ---
@@ -254,7 +251,7 @@ addEventListener('keydown', event => {
   const usedElsewhere = target.closest('button, a') || document.querySelector('dialog[open]');
   if (event.code !== 'Space' || usedElsewhere || !$('main').checkVisibility()) return;
   event.preventDefault();
-  if (!event.repeat) lesson.press();
+  if (!event.repeat) activity.press();
 });
 
 applyLanguage();
