@@ -1,4 +1,5 @@
 // Decides which word was signed, from a run of frames (see points.js).
+import { holdsOpenHandAtChin } from './openhand.js';
 import { LEFT_HAND, POINT_COUNT, RIGHT_HAND, isRaised, wasFound } from './points.js';
 
 // How sure we must be to accept a word.
@@ -17,6 +18,7 @@ export const MAX_SIGN = 3500;
 // Free mode, in milliseconds.
 const WINDOW = 3000;
 const CHECK_EVERY = 270;
+const JUST_NOW = 700; // a hand that is checked directly must be there now, or it would hide the word after it
 const HAND_LOST = 500;
 const HAND_RESTED = 1200; // longer than the hand may dip within a sign
 
@@ -102,10 +104,11 @@ export class Recognizer {
 
   // --- Practice mode: one attempt, from the hand coming up until it goes down ---
 
-  // Resolves to a decision, or to null if cancel() was called. onStart is called when the hand comes up.
-  record(onStart) {
+  // Resolves to a decision, or to null if cancel() was called. `asked` is the word that the learner should sign.
+  // onStart is called when the hand comes up.
+  record(asked, onStart) {
     return new Promise(finish => {
-      this.attempt = { finish, onStart, recorded: [], framesWithHand: 0, handUpAt: null, lastRaised: null };
+      this.attempt = { finish, asked, onStart, recorded: [], framesWithHand: 0, handUpAt: null, lastRaised: null };
     });
   }
 
@@ -136,7 +139,7 @@ export class Recognizer {
     attempt.finish(await this.judge(attempt));
   }
 
-  async judge({ recorded, framesWithHand, handUpAt }) {
+  async judge({ asked, recorded, framesWithHand, handUpAt }) {
     const allFrames = recorded.map(r => r.frame);
     // Some signs stay low. Without a raised hand, the whole recording counts as the sign.
     const signStart = handUpAt === null ? 0 : handUpAt - 150;
@@ -148,7 +151,16 @@ export class Recognizer {
     // The model does slightly better when it sees the sign both with and without the pause before it.
     const [sign, everything] = [await this.score(frames), await this.score(allFrames)];
     const scores = Object.fromEntries(this.labels.map(label => [label, (sign[label] + everything[label]) / 2]));
-    return { ...decide(scores, this.words, PRACTICE_LIMITS, frames), ...details };
+    const decision = { ...decide(scores, this.words, PRACTICE_LIMITS, frames), ...details };
+    if (asked?.openHandAtChin) this.checkOpenHand(decision, frames, duration / (recorded.length - 1));
+    return decision;
+  }
+
+  // The one word that is also checked directly: see openhand.js.
+  checkOpenHand(decision, frames, frameTime) {
+    if (!decision.twoHands && holdsOpenHandAtChin(frames, frameTime)) {
+      decision.word = this.words.find(word => word.openHandAtChin);
+    }
   }
 
   // --- Free mode: keeps judging the last seconds ---
@@ -168,8 +180,7 @@ export class Recognizer {
     if (time - this.lastCheck < CHECK_EVERY || this.recent.length < 8) return null;
     this.lastCheck = time;
 
-    const frames = this.recent.map(r => r.frame);
-    const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
+    const decision = await this.judgeRecent();
     const { word } = decision;
     const confirmed = word !== null && word === this.candidate; // two checks in a row must agree
     this.candidate = word;
@@ -178,6 +189,16 @@ export class Recognizer {
     this.lastWord = word;
     this.recent = []; // the next word starts clean
     this.candidate = null;
+    return decision;
+  }
+
+  async judgeRecent() {
+    const frames = this.recent.map(r => r.frame);
+    const decision = decide(await this.score(frames), this.words, FREE_LIMITS, frames);
+    const frameTime = (this.recent.at(-1).time - this.recent[0].time) / (frames.length - 1);
+    this.checkOpenHand(decision, frames.slice(-Math.ceil(JUST_NOW / frameTime)), frameTime);
+    // A sign that is still held must not become a part of the next one.
+    if (decision.word === this.lastWord && decision.word?.openHandAtChin) this.recent = [];
     return decision;
   }
 }

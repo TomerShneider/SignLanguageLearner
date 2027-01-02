@@ -1,119 +1,274 @@
 :root {
-  --yellow: #ffd02e;
-  --ink: #1d1830;
-  --pink: #d81e5b;
-  --light-pink: #ff9dbd;
+  --ground: #c6eedd;
+  --ink: #0b3b30;
+  --soft-ink: #2f6b5b;
+  --blue: #3f3bd0;
+  --smooth: cubic-bezier(.22, 1, .36, 1);
 }
 
-@font-face {
-  font-family: Rubik;
-  font-weight: 300 900;
-  font-display: swap;
-  src: url(fonts/rubik-hebrew.woff2) format('woff2');
-  unicode-range: U+5B0-5F4, U+20AA;
-}
-@font-face {
-  font-family: Rubik;
-  font-weight: 300 900;
-  font-display: swap;
-  src: url(fonts/rubik-latin.woff2) format('woff2');
-  unicode-range: U+20-FF, U+2013-2026;
-}
+@font-face { font-family: Fredoka; font-weight: 500; font-display: swap; src: url(fonts/fredoka-hebrew-500.woff2); unicode-range: U+590-5FF; }
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(fonts/fredoka-hebrew-600.woff2); unicode-range: U+590-5FF; }
+@font-face { font-family: Fredoka; font-weight: 500; font-display: swap; src: url(fonts/fredoka-latin-500.woff2); unicode-range: U+0-FF, U+2000-206F; }
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(fonts/fredoka-latin-600.woff2); unicode-range: U+0-FF, U+2000-206F; }
 
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* for screen readers */
 
 body {
   margin: 0;
-  background: var(--yellow);
+  background: var(--ground);
   color: var(--ink);
-  font: 16px/1.5 Rubik, Arial, sans-serif;
+  font: 500 18px/1.3 Fredoka, Arial, sans-serif;
   color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, p { margin: 0; }
+a { color: inherit; }
+
+/* Buttons */
+button, .pill { min-height: 44px; padding: 0 18px; border: 0; border-radius: 32px; color: var(--ink); font: 600 18px Fredoka, Arial, sans-serif; cursor: pointer; }
+button { background: #fff; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.pill { display: flex; gap: 8px; align-items: center; background: #fff; font-weight: 500; font-size: 17px; text-decoration: none; }
+.pill svg { width: 14px; height: 16px; fill: var(--ink); stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; }
+#open-settings { padding: 0 11px; }
+#open-settings svg { width: 22px; height: 22px; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.main { height: 64px; background: var(--ink); color: #fff; font-size: 23px; }
+.main[aria-disabled=true] { cursor: default; }
+.second { height: 64px; border: 2px solid var(--ink); background: var(--ground); font-size: 20px; }
+
+/* One screen, that fills the phone. The camera takes all the room that the word and the buttons leave. */
+main {
+  position: relative; display: flex; flex-direction: column; max-width: 520px; height: 100dvh; min-height: 560px;
+  margin: auto; overflow: hidden;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
 }
 
-button {
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ink);
-  font: 600 16px Rubik, Arial, sans-serif;
-  cursor: pointer;
+/* Only what the current view and step need is there. The rest waits outside, and slides in. */
+#camera-box, #lesson, #success, #applause, #buttons { transition: transform .8s var(--smooth), opacity .8s var(--smooth), visibility .8s; }
+body:not([data-view=welcome]) #welcome,
+[data-view=welcome] :is(#camera-box, #lesson, #buttons, #strip),
+[data-view=free] :is(#lesson, #buttons, #demo, #real-video),
+body:not([data-view=free]) #said { display: none; }
+body:not([data-step=yes]) #success { transform: translateY(30px) scale(.9); opacity: 0; visibility: hidden; }
+body:not([data-step=yes]) #applause { transform: translateY(100%); visibility: hidden; }
+[data-step=yes] #camera-box { transform: translateY(-60px) scale(.94); opacity: 0; visibility: hidden; }
+[data-step=collecting] #lesson,
+[data-step=yes] #lesson { transform: translateY(24px); opacity: 0; visibility: hidden; }
+
+body.no-english .english { display: none; }
+
+/* Camera */
+#camera-box { position: relative; flex: 1; min-height: 0; border-radius: 42px; overflow: hidden; background: #a5dac5; }
+#camera { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); /* like a mirror */ }
+.pills { position: absolute; inset: 18px 18px auto; display: flex; gap: 8px; justify-content: space-between; }
+#picture-quality { position: absolute; inset: 74px 18px auto; width: fit-content; margin: auto; padding: 9px 18px; border-radius: 24px; background: var(--ink); color: #fff; font-size: 17px; text-align: center; }
+#picture-quality:empty { display: none; }
+#real-video { position: absolute; right: 18px; bottom: 18px; }
+#countdown { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 180px; font-weight: 600; text-shadow: 0 6px 30px #0b3b3099; }
+body:not([data-step=countdown]) #countdown { display: none; }
+
+/* The time left for the sign runs around the camera. */
+#time-left { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#time-left rect { fill: none; stroke: #fff; stroke-width: 20; stroke-dasharray: 100; stroke-dashoffset: 100; }
+#time-left.running rect { stroke-dashoffset: 0; transition: stroke-dashoffset var(--max-sign) linear; }
+
+/* The word. --letters is the length of its longest part, so that long words get smaller instead of wider. */
+#lesson { min-height: 216px; margin: 0 12px 0 auto; padding: 14px 0 10px; width: min(50%, 230px); }
+#word-name { font-size: min(78px, 300px / var(--letters)); font-weight: 600; line-height: 1; letter-spacing: -1px; }
+.english { direction: ltr; color: var(--soft-ink); font-size: 22px; font-weight: 600; line-height: 1.1; letter-spacing: 1px; text-align: right; }
+#lesson .english { margin-top: 4px; }
+#how { margin-top: 10px; }
+#missed { margin-top: 8px; font-weight: 600; }
+body:not([data-step=miss]) #missed { display: none; }
+
+/* The character stands at the corner of the camera, and grows into the middle when the sign was right.
+   On the first screen it is there already. */
+#demo {
+  position: absolute; bottom: 0; left: 0; width: 272px; pointer-events: none;
+  filter: drop-shadow(0 8px 10px #0b3b3038);
+  transform: translate(-38px, -128px) rotate(-6deg);
+  transform-origin: 50% 100%;
+  transition: transform .95s var(--smooth);
 }
-button:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
-button.primary, button[aria-pressed=true] { background: var(--ink); color: #fff; }
+@media (max-width: 350px) { #demo { transform: translate(-58px, -128px) rotate(-6deg) scale(.85); } }
+[data-view=welcome] #demo,
+[data-step=yes] #demo { transform: translate(calc(min(100vw, 520px) / 2 - 136px), calc(61px * var(--large) - 395px)) rotate(3deg) scale(var(--large)); }
 
-/* Page layout */
-header, main, .wide { max-width: 1180px; margin: auto; padding: 0 16px 16px; }
-header { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; padding-top: 16px; }
-h1 { margin: 0; font-size: 32px; font-weight: 900; line-height: 1.05; }
-.modes { display: flex; gap: 8px; }
-main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
+#success { position: absolute; inset: auto 24px 218px; text-align: center; }
+#success-name { font-size: min(104px, (100vw - 48px) * 1.45 / var(--all-letters), 560px / var(--all-letters)); white-space: nowrap; font-weight: 600; line-height: 1; letter-spacing: -2px; }
+#success .english { margin: 6px 0 8px; font-size: 26px; text-align: center; }
 
-/* Camera, with the messages on top of it */
-.stage { position: relative; aspect-ratio: 1; border-radius: 20px; overflow: hidden; background: var(--ink); color: #fff; }
-#camera { display: block; width: 100%; height: 100%; transform: scaleX(-1); /* like a mirror */ }
-#welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
-#welcome p { margin: 0; max-width: 36ch; }
-#start { padding: 12px 28px; background: var(--yellow); border-color: var(--yellow); font-size: 19px; }
-#tip { position: absolute; inset: 12px 12px auto; margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--ink); text-align: center; }
-#countdown { position: absolute; inset: 0; display: grid; place-items: center; color: var(--yellow); font-size: clamp(110px, 24vw, 220px); font-weight: 900; text-shadow: 0 4px 0 var(--ink); }
-#picture-quality { margin: 8px 0 0; font-weight: 600; }
+#applause { position: absolute; inset: auto 0 -26px; display: flex; justify-content: center; height: 230px; }
+#applause svg { flex: none; overflow: visible; width: 84px; margin-inline: -5px; animation: clap .5s ease-in-out infinite alternate; }
+#applause svg:nth-child(even) { translate: 0 26px; animation-delay: -.3s; }
+#applause svg:nth-child(1) { color: #2b50ff; }
+#applause svg:nth-child(2) { color: #ff9dbd; }
+#applause svg:nth-child(3) { color: #ffd02e; }
+#applause svg:nth-child(4) { color: #ff5a36; }
+#applause svg:nth-child(5) { color: #7a5cff; }
+body:not([data-step=yes]) #applause svg { animation: none; }
+@keyframes clap { from { rotate: -7deg; } to { rotate: 7deg; } }
+#raised-hand g { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+#raised-hand .arm { stroke-width: 8.4; }
+#raised-hand rect { fill: currentColor; stroke: none; }
+#raised-hand .edge { stroke: #150a22; stroke-width: 5.4; }
+#raised-hand .edge .arm { stroke-width: 11; }
+#raised-hand .edge rect { fill: #150a22; stroke: #150a22; stroke-width: 2.4; }
 
-#time-left { position: absolute; inset: auto 0 0; height: 18px; background: #1d1830aa; }
-#time-left i { display: block; width: 0; height: 100%; background: var(--pink); }
-#time-left.running i { width: 100%; transition: width var(--max-sign) linear; }
+#buttons { position: relative; display: flex; gap: 12px; margin-inline: 12px; }
+#main { flex: 1; }
+#second { padding: 0 20px; white-space: nowrap; }
 
-#pop { position: absolute; inset: auto 0 0; padding: 22px 16px; background: var(--pink); text-align: center; line-height: 1; animation: pop .35s cubic-bezier(.2, 1.6, .4, 1); }
-#pop b { display: block; direction: ltr; font-size: clamp(48px, 9vw, 96px); font-weight: 900; }
-#pop span { font-size: 24px; font-weight: 600; }
-@keyframes pop { from { transform: translateY(60%) scale(.8); } }
+/* Full pages that open over the lesson */
+dialog {
+  width: min(100%, 520px); max-width: none; height: 100dvh; max-height: none; margin: auto; padding: max(24px, env(safe-area-inset-top)) 24px 0;
+  overflow-y: auto; border: 0; background: var(--ground); color: var(--ink); transition: transform .5s var(--smooth), opacity .5s;
+}
+dialog[open] { display: flex; flex-direction: column; }
+@starting-style { dialog[open] { transform: translateY(40px); opacity: 0; } }
+dialog::backdrop { background: var(--ground); }
+.title { display: flex; justify-content: space-between; align-items: baseline; }
+.title h2 { font-size: 38px; font-weight: 600; line-height: 1.1; }
+dialog > .main { position: sticky; bottom: 24px; flex: none; width: 100%; margin: auto 0 max(24px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 24px var(--ground); }
 
-/* The word being learned */
-.lesson { display: flex; flex-direction: column; gap: 12px; }
-#practice { padding: 12px; background: var(--pink); border-color: var(--pink); color: #fff; font-size: 20px; }
-.word { display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline; }
-.word b { direction: ltr; font-size: 52px; font-weight: 900; line-height: 1.05; }
-.word span { font-size: 24px; font-weight: 600; }
-#demo { display: block; flex: 1; width: 100%; height: 300px; min-height: 240px; border-radius: 20px; background: #fff; }
-#how { margin: 0; font-size: 17px; }
-#demo-error { margin: 0; font-weight: 600; }
-.legend { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 14px; }
-.legend i { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; }
-.legend .palm { background: var(--light-pink); }
-.legend .back { margin-inline-start: 12px; background: var(--pink); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.actions a { padding: 10px 6px; color: var(--ink); font-weight: 600; }
+/* Album */
+#album > p { margin: 12px 0 20px; font-size: 16px; text-align: center; }
+#stickers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 18px; }
+#stickers button { display: grid; justify-items: center; gap: 2px; padding: 0; border-radius: 20px; background: none; font-weight: 500; font-size: 17px; }
+#stickers canvas { height: min(98px, 12dvh); margin-bottom: -14px; filter: drop-shadow(0 3px 4px #0b3b3030); }
+#stickers .missing canvas { filter: brightness(0) opacity(.15); }
+#stickers .missing { color: var(--soft-ink); }
 
-#guesses { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #fff; }
-#guesses h2 { margin: 0 0 6px; font-size: 16px; }
-#guess-rows { display: grid; gap: 6px; font-size: 15px; }
-#guess-rows div { display: grid; grid-template-columns: 9.5em 1fr 3em; gap: 10px; align-items: center; }
+/* Turning the camera on */
+#welcome { display: flex; flex-direction: column; align-items: center; height: 354px; margin-top: auto; padding: 0 12px; text-align: center; text-wrap: balance; }
+#welcome h1 { font-size: 54px; font-weight: 600; line-height: 1; letter-spacing: -1px; }
+#welcome .language { margin: 10px 0 12px; color: var(--blue); font-size: 21px; font-weight: 600; }
+#welcome .privacy { margin-top: auto; font-size: 16px; }
+#other-language { position: absolute; top: max(24px, env(safe-area-inset-top)); inset-inline-end: 24px; z-index: 1; }
+/* While the files are loading, the button fills up. --part goes from 0 to 1. */
+#start { flex: none; align-self: stretch; margin-top: 16px; }
+#start[aria-disabled=true] { background: linear-gradient(var(--ink) 0 0) no-repeat right / calc(var(--part, 0) * 100%) 100% #3f7565; }
+[dir=ltr] #start[aria-disabled=true] { background-position-x: left; }
+
+/* Free mode */
+#said { display: flex; flex-direction: column; justify-content: space-between; height: 262px; padding: 14px 12px 0; text-align: center; }
+#said-words { display: flex; gap: 10px; align-items: flex-end; overflow-x: auto; }
+#said-words div { flex: none; }
+#said-words > :first-child { margin-inline-start: auto; } /* in the middle, until there are too many to fit */
+#said-words > :last-child { margin-inline-end: auto; }
+#said-words canvas { display: block; height: 92px; margin: 0 auto -8px; }
+#said-words b { font-size: 22px; font-weight: 600; line-height: 1.1; }
+#said-words .english { display: block; font-size: 14px; text-align: center; }
+#said-words div:last-child canvas { height: 134px; margin-bottom: -14px; }
+#said-words div:last-child b { font-size: 34px; }
+#said-words div:last-child .english { font-size: 18px; }
+#how-to-speak { margin: auto; font-size: 21px; text-wrap: balance; }
+#clear-said { height: 56px; }
+
+/* Settings */
+.notice { margin: 20px 0 8px; padding: 18px 20px; border-radius: 26px; background: var(--blue); color: #fff; font-size: 16px; }
+.notice b { display: block; margin-bottom: 6px; font-size: 21px; font-weight: 600; line-height: 1.2; }
+fieldset { margin: 12px 0 8px; padding: 0; border: 0; border-radius: 28px; }
+#language { display: flex; flex-wrap: wrap; }
+legend { margin-bottom: 10px; padding: 0; font-size: 21px; font-weight: 600; }
+#language label { flex: 1; padding: 4px; background: #fff; cursor: pointer; }
+#language label:first-of-type { border-start-start-radius: 28px; border-end-start-radius: 28px; }
+#language label:last-of-type { border-start-end-radius: 28px; border-end-end-radius: 28px; }
+#language span { display: grid; place-items: center; height: 48px; border-radius: 24px; font-size: 19px; font-weight: 600; transition: background .25s; }
+#language input { position: absolute; opacity: 0; }
+#language :checked + span { background: var(--ink); color: #fff; }
+#language :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.setting { display: flex; gap: 16px; align-items: center; padding: 11px 0; font-size: 21px; font-weight: 600; line-height: 1.15; cursor: pointer; }
+.setting > span:first-child { flex: 1; }
+.setting small { display: block; margin-top: 4px; font-size: 16px; font-weight: 500; line-height: 1.3; }
+.setting input { position: relative; flex: none; width: 76px; height: 44px; margin: 0; border-radius: 22px; background: #5f8f80; appearance: none; cursor: pointer; transition: background .25s; }
+.setting input::after { content: ''; position: absolute; inset: 5px auto auto 5px; width: 34px; height: 34px; border-radius: 50%; background: #fff; transition: transform .35s var(--smooth); }
+.setting input:checked { background: var(--ink); }
+.setting input:checked::after { transform: translateX(32px); }
+.preview { position: relative; flex: none; width: 64px; height: 64px; border-radius: 18px; overflow: hidden; }
+.preview canvas { position: absolute; top: -56px; left: -68px; width: 160px; }
+#attempts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 6px 0 12px; }
+#attempts p { grid-column: 1 / -1; font-size: 17px; }
+#attempts button { height: 50px; font-size: 18px; }
+details { margin: 16px 0 32px; font-size: 15px; }
+details p { margin-bottom: 6px; }
+summary { min-height: 44px; cursor: pointer; }
+
+/* Developer mode: what the recognition saw */
+#guesses { position: absolute; inset: 86px 30px auto; z-index: 1; padding: 14px 16px; border-radius: 24px; background: #fff; font-size: 16px; }
+[data-step=yes] #guesses { top: 12px; }
+#guesses .heading { display: flex; justify-content: space-between; margin-bottom: 10px; }
+#guesses h2 { font-size: inherit; font-weight: 600; }
+#guess-rows { display: grid; gap: 8px; }
+#guess-rows div { display: grid; grid-template-columns: 62px 1fr 44px; gap: 10px; align-items: center; line-height: 1.15; }
 #guess-rows i { height: 12px; min-width: 2px; border-radius: 6px; background: var(--ink); }
-#guess-rows .asked i { background: var(--pink); }
+#guess-rows .asked i { background: var(--blue); }
 
-/* Saved attempts, and the words said in free mode */
-.wide { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.wide small { font-size: 14px; }
-#said-words { flex: 1; min-height: 44px; padding: 6px 14px; border-radius: 12px; background: #fff; direction: ltr; text-align: left; font-size: 22px; font-weight: 600; }
+/* A wide screen: the character and the word next to the camera, and the album below them. */
+#strip { display: none; }
+@media (min-width: 900px) and (min-height: 600px) { /* the same as WIDE in app.js */
+  body:not([data-view=welcome]) main {
+    display: grid; grid-template: 'word camera' 1fr 'buttons camera' auto 'strip strip' auto / 460px 1fr; gap: 0 24px;
+    max-width: 1280px; padding: 24px; direction: ltr;
+  }
+  [dir=rtl] main > * { direction: rtl; }
+  #camera-box { grid-area: camera; }
+  #lesson, #said { grid-area: word; align-self: end; }
+  #lesson { width: auto; min-height: 0; margin: 0; padding: 0 20px 20px; text-align: center; }
+  #lesson .english { text-align: center; }
+  #word-name { font-size: min(88px, 480px / var(--letters)); }
+  #buttons { grid-area: buttons; margin-inline: 20px; }
+  #said { height: 330px; }
+  #open-album { visibility: hidden; }
+  body:not([data-view=welcome]) #strip { display: block; grid-area: strip; padding-top: 18px; }
+  #strip #stickers { grid-template-columns: repeat(15, 1fr); margin: 0; }
+  #strip canvas { height: 72px; margin-bottom: -10px; }
+  #strip button { font-size: 16px; line-height: 1.1; align-content: start; }
 
-/* All words */
-footer { padding: 24px max(16px, (100% - 1148px) / 2) 40px; background: var(--ink); color: #fff; }
-footer h2 { margin: 0 0 12px; font-size: 22px; }
-footer p { max-width: 75ch; margin: 20px 0 0; font-size: 14px; }
-#words { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
-#words button { padding: 8px 12px; border-color: #ffffff55; color: #fff; line-height: 1.25; text-align: start; }
-#words small { display: block; font-size: 14px; font-weight: 400; }
-#words button { position: relative; }
-#words .learned { position: absolute; inset-block-start: 6px; inset-inline-end: 10px; font-weight: 900; }
-#words [aria-current=true] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
+  body:not([data-view=welcome]) #demo { transform: translate(118px, calc(61px * var(--large) - 440px)) scale(var(--large)); }
+  [data-step=yes] #camera-box { transform: none; opacity: 1; visibility: visible; }
+  #success { inset: auto auto 284px 24px; width: 460px; }
+  #success-name { font-size: min(72px, 560px / var(--all-letters)); }
+  #guesses, [data-step=yes] #guesses { top: 98px; right: 42px; left: 526px; }
+  #applause { inset: auto auto 148px 24px; width: 460px; height: 128px; clip-path: inset(-60px 0 0); }
+  body:not([data-step=yes]) #applause { transform: none; opacity: 0; } /* sliding down would cover the album */
+}
 
-@media (max-width: 700px) {
-  main { grid-template-columns: 1fr; }
-  .lesson { order: -1; }
+/* A phone on its side: the same, but without room for the album. */
+@media (min-width: 600px) and (max-height: 599px) {
+  main { min-height: 300px; }
+  body:not([data-view=welcome]) main {
+    display: grid; grid-template: 'word camera' 1fr 'buttons camera' auto / 1fr 1fr; gap: 0 12px; max-width: 1000px; padding-bottom: 12px; direction: ltr;
+  }
+  [dir=rtl] main > * { direction: rtl; }
+  #camera-box { grid-area: camera; }
+  #lesson, #said { grid-area: word; align-self: center; }
+  #word-name { font-size: min(56px, 230px / var(--letters)); }
+  #buttons { grid-area: buttons; }
+  body:not([data-view=welcome]) #demo { transform: translate(-30px, -74px) rotate(-4deg) scale(.8); }
+  [data-step=yes] #camera-box { transform: none; opacity: 1; visibility: visible; }
+  #success { inset: auto 50% 110px 24%; }
+  #success-name { font-size: min(44px, 250px / var(--all-letters)); }
+  #applause { display: none; }
+  #guesses, [data-step=yes] #guesses { top: 86px; left: calc(50% + 24px); }
+  [data-view=welcome] main { max-width: 760px; }
+  #welcome { width: 60%; height: 100%; margin: 0 0 0 auto; padding-top: 40px; }
+  #welcome h1 { font-size: 40px; }
+  [data-view=welcome] #demo { transform: translate(0, 20px) scale(.9); }
+}
+/* A short phone, or one whose browser takes much of the screen: leave more room for the camera. */
+@media (max-width: 599px) and (max-height: 640px) {
+  #lesson { min-height: 0; padding: 8px 0; font-size: 16px; }
+  #word-name { font-size: min(52px, 230px / var(--letters)); }
+  #lesson .english { font-size: 17px; }
+  #buttons button { height: 54px; }
+  #demo { transform: translate(-48px, -96px) rotate(-6deg) scale(.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #pop { animation: none; } /* the bar of the time left keeps moving, because it shows information */
+  *, *::before { animation: none !important; }
+  /* The time left and the demo keep moving, because they show something. */
+  #camera-box, #lesson, #success, #applause, #buttons, #demo, dialog { transition: none !important; }
 }

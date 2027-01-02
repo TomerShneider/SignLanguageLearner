@@ -4,14 +4,8 @@ import { DARK } from './tracker.js';
 
 const SIZE = 480; // pictures are squares of this many pixels
 
-// What to tell the learner, by the name of the error.
-export const CAMERA_ERRORS = {
-  NoCameraAccess: 'הדפדפן לא מאפשר מצלמה בכתובת הזאת. פתח את האתר בכתובת שמתחילה ב-https.',
-  NotAllowedError: 'אין גישה למצלמה. אשר אותה בהגדרות הדפדפן, או פתח את האתר ב-Safari או בכרום ולא מתוך אפליקציה.',
-  NotFoundError: 'לא נמצאה מצלמה מחוברת.',
-  NotReadableError: 'המצלמה תפוסה בתוכנה אחרת. סגור אותה ונסה שוב.',
-  CameraStopped: 'המצלמה נותקה.',
-};
+// The names of errors that texts.js explains to the learner.
+export const CAMERA_ERRORS = ['NoCameraAccess', 'NotAllowedError', 'NotFoundError', 'NotReadableError', 'CameraStopped'];
 
 const cameraError = name => Object.assign(new Error(name), { name });
 
@@ -84,13 +78,13 @@ export function showPicture(canvas, picture, tracked) {
   }
 }
 
-// Is the picture good enough to recognise signs in? Returns what to tell the learner.
+// Is the picture good enough to recognise signs in? Returns a key of texts.js, or null when all is well.
 export function judgePicture(frame, brightness) {
-  if (!wasFound(frame, NOSE)) return 'לא רואים אותך. היכנס לתמונה.';
+  if (!wasFound(frame, NOSE)) return 'notSeen';
   const sides = [x(frame, LEFT_SHOULDER), x(frame, RIGHT_SHOULDER)]; // from 0 to 1 across the picture
   const shoulderHeight = (y(frame, LEFT_SHOULDER) + y(frame, RIGHT_SHOULDER)) / 2;
   const tooClose = Math.min(...sides) < 0.02 || Math.max(...sides) > 0.98 || shoulderHeight > 0.8;
-  if (tooClose) return 'קרוב מדי. התרחק עד שרואים את הכתפיים והחזה.';
-  if (brightness < DARK) return 'חשוך. הבהרתי את התמונה, אבל עוד אור יעזור לזיהוי.';
-  return 'רואים אותך טוב.';
+  if (tooClose) return 'tooClose';
+  if (brightness < DARK) return 'dark';
+  return null;
 }

@@ -9,5 +9,5 @@
     "lib": ["esnext", "dom", "dom.iterable", "dom.asynciterable"],
     "types": ["node"]
   },
-  "include": ["*.js", "tools/*.js", "tests/*.js", "globals.d.ts"]
+  "include": ["*.js", "character/*.js", "tools/*.js", "tests/*.js", "globals.d.ts"]
 }

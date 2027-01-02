@@ -1,15 +1,6 @@
 // After a miss: what is the clearest thing the learner should fix?
 // The measurements are compared with those of people who sign correctly (palm and fingers in words.js).
-import { LEFT_HAND, NOSE, RIGHT_HAND, distance, isRaised, shoulderWidth, x, y } from './points.js';
-
-export const ADVICE = {
-  low: 'היד נמוכה מדי, הרם אותה.',
-  high: 'היד גבוהה מדי, הורד אותה.',
-  open: 'פתח את האצבעות.',
-  close: 'סגור את היד לאגרוף.',
-  ring: 'קפל את הקמיצה והזרת.',
-  still: 'היד כמעט לא זזה, והסימן הזה צריך תנועה.',
-};
+import { LEFT_HAND, NOSE, RIGHT_HAND, distance, isRaised, shoulderWidth, steepness, x, y } from './points.js';
 
 // Points within a hand.
 const WRIST = 0;
@@ -26,11 +17,13 @@ const FINGERS = [
 const HEIGHT_MARGIN = 0.25; // how far outside the usual range the palm may be
 const STILL = 0.17; // a hand that travels less than this was held in place
 
+const LEANING = 45; // degrees. Correct signers hold an upright hand steeper than this.
+
 const average = values => values.reduce((sum, v) => sum + v, 0) / values.length;
 const sorted = values => [...values].sort((a, b) => a - b);
 const median = values => sorted(values)[values.length >> 1];
 
-// Returns one of ADVICE, or null when nothing stands out.
+// Returns a key of texts.js, or null when nothing stands out.
 export function advise(frames, word) {
   const raisedFrames = hand => frames.filter(frame => isRaised(frame, hand));
   const hand = raisedFrames(RIGHT_HAND).length >= raisedFrames(LEFT_HAND).length ? RIGHT_HAND : LEFT_HAND;
@@ -41,15 +34,17 @@ export function advise(frames, word) {
   const belowNose = frame => average(PALM.map(i => y(frame, hand + i))) - y(frame, NOSE);
   const palmHeight = median(signing.map(belowNose)) / scale;
   const [highest, lowest] = word.palm;
-  if (palmHeight > lowest + HEIGHT_MARGIN) return ADVICE.low;
-  if (palmHeight < highest - HEIGHT_MARGIN) return ADVICE.high;
+  if (palmHeight > lowest + HEIGHT_MARGIN) return 'handLow';
+  if (palmHeight < highest - HEIGHT_MARGIN) return 'handHigh';
+
+  if (word.upright && median(signing.map(frame => steepness(frame, hand))) < LEANING) return 'fingersUp';
 
   if (wrongFingers(signing, hand, word.fingers) >= 2) {
-    if (word.fingers === '0000') return ADVICE.close;
-    return word.fingers === '--00' ? ADVICE.ring : ADVICE.open;
+    if (word.fingers === '0000') return 'closeHand';
+    return word.fingers === '--00' ? 'foldRing' : 'openFingers';
   }
 
-  if (word.needsMovement && travel(signing, hand) / scale < STILL) return ADVICE.still;
+  if (word.needsMovement && travel(signing, hand) / scale < STILL) return 'handStill';
   return null;
 }
 
