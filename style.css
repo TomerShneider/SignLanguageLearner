@@ -32,8 +32,8 @@ button { background: #fff; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .pill { display: flex; gap: 8px; align-items: center; background: #fff; font-weight: 500; font-size: 17px; text-decoration: none; }
 .pill svg { width: 14px; height: 16px; fill: var(--ink); stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; }
-#open-settings { padding: 0 11px; }
-#open-settings svg { width: 22px; height: 22px; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.icon { padding: 0 11px; }
+.icon svg { width: 22px; height: 22px; fill: none; stroke-width: 2.4; stroke-linecap: round; }
 .main { height: 64px; background: var(--ink); color: #fff; font-size: 23px; }
 .main[aria-disabled=true] { cursor: default; }
 .second { height: 64px; border: 2px solid var(--ink); background: var(--ground); font-size: 20px; }
@@ -47,8 +47,10 @@ main {
 
 /* Only what the current view and step need is there. The rest waits outside, and slides in. */
 #camera-box, #lesson, #success, #applause, #buttons { transition: transform .8s var(--smooth), opacity .8s var(--smooth), visibility .8s; }
+body:not([data-view=home]) #home,
 body:not([data-view=welcome]) #welcome,
-[data-view=welcome] :is(#camera-box, #lesson, #buttons, #strip),
+:is([data-view=home], [data-view=welcome]) :is(#camera-box, #lesson, #buttons, #strip),
+[data-view=home] #demo,
 [data-view=free] :is(#lesson, #buttons, #demo, #real-video),
 body:not([data-view=free]) #said { display: none; }
 body:not([data-step=yes]) #success { transform: translateY(30px) scale(.9); opacity: 0; visibility: hidden; }
@@ -86,7 +88,7 @@ body:not([data-step=countdown]) #countdown { display: none; }
 body:not([data-step=miss]) #missed { display: none; }
 
 /* The character stands at the corner of the camera, and grows into the middle when the sign was right.
-   On the first screen it is there already. */
+   While the camera is turned on it is there already. */
 #demo {
   position: absolute; bottom: 0; left: 0; width: 272px; pointer-events: none;
   filter: drop-shadow(0 8px 10px #0b3b3038);
@@ -124,7 +126,7 @@ body:not([data-step=yes]) #applause svg { animation: none; }
 #main { flex: 1; }
 #second { padding: 0 20px; white-space: nowrap; }
 
-/* Full pages that open over the lesson */
+/* Full pages that open over the others */
 dialog {
   width: min(100%, 520px); max-width: none; height: 100dvh; max-height: none; margin: auto; padding: max(24px, env(safe-area-inset-top)) 24px 0;
   overflow-y: auto; border: 0; background: var(--ground); color: var(--ink); transition: transform .5s var(--smooth), opacity .5s;
@@ -144,12 +146,28 @@ dialog > .main { position: sticky; bottom: 24px; flex: none; width: 100%; margin
 #stickers .missing canvas { filter: brightness(0) opacity(.15); }
 #stickers .missing { color: var(--soft-ink); }
 
+/* Home */
+#home { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
+#home .title { gap: 8px; align-items: center; margin: 8px 4px 4px; }
+#home h1 { flex: 1; font-size: min(34px, 7.6vw); font-weight: 600; line-height: 1; letter-spacing: -.5px; white-space: nowrap; }
+#learn {
+  position: relative; display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-height: 0; padding: 26px; overflow: hidden;
+  container-type: size; border-radius: 42px; background: var(--ink); color: #fff; font-weight: 500; text-align: start;
+}
+#learn .name { margin-bottom: 12px; font-size: 60px; font-weight: 600; line-height: 1; }
+#learn b { max-width: 34cqw; font-size: 30px; font-weight: 600; line-height: 1.05; }
+/* The character stands next to the words, or below them when the card is high enough for it to be larger there. */
+#next-sign { position: absolute; inset-inline-end: 0; bottom: -8cqh; width: max(min(70cqw, .9 * (108cqh - 38px)), min(116cqw, .9 * (108cqh - 98px))); }
+#introduction { margin: 4px 12px; font-size: 19px; text-align: center; text-wrap: balance; }
+#home .more { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#home .language { margin-top: 4px; font-size: 16px; text-align: center; }
+
 /* Turning the camera on */
 #welcome { display: flex; flex-direction: column; align-items: center; height: 354px; margin-top: auto; padding: 0 12px; text-align: center; text-wrap: balance; }
 #welcome h1 { font-size: 54px; font-weight: 600; line-height: 1; letter-spacing: -1px; }
 #welcome .language { margin: 10px 0 12px; color: var(--blue); font-size: 21px; font-weight: 600; }
 #welcome .privacy { margin-top: auto; font-size: 16px; }
-#other-language { position: absolute; top: max(24px, env(safe-area-inset-top)); inset-inline-end: 24px; z-index: 1; }
+#cancel { position: absolute; top: max(24px, env(safe-area-inset-top)); inset-inline-start: 24px; z-index: 1; }
 /* While the files are loading, the button fills up. --part goes from 0 to 1. */
 #start { flex: none; align-self: stretch; margin-top: 16px; }
 #start[aria-disabled=true] { background: linear-gradient(var(--ink) 0 0) no-repeat right / calc(var(--part, 0) * 100%) 100% #3f7565; }
@@ -215,7 +233,7 @@ summary { min-height: 44px; cursor: pointer; }
 /* A wide screen: the character and the word next to the camera, and the album below them. */
 #strip { display: none; }
 @media (min-width: 900px) and (min-height: 600px) { /* the same as WIDE in app.js */
-  body:not([data-view=welcome]) main {
+  body:not([data-view=home], [data-view=welcome]) main {
     display: grid; grid-template: 'word camera' 1fr 'buttons camera' auto 'strip strip' auto / 460px 1fr; gap: 0 24px;
     max-width: 1280px; padding: 24px; direction: ltr;
   }
@@ -227,13 +245,13 @@ summary { min-height: 44px; cursor: pointer; }
   #word-name { font-size: min(88px, 480px / var(--letters)); }
   #buttons { grid-area: buttons; margin-inline: 20px; }
   #said { height: 330px; }
-  #open-album { visibility: hidden; }
-  body:not([data-view=welcome]) #strip { display: block; grid-area: strip; padding-top: 18px; }
+  #open-album { display: none; }
+  body:not([data-view=home], [data-view=welcome]) #strip { display: block; grid-area: strip; padding-top: 18px; }
   #strip #stickers { grid-template-columns: repeat(15, 1fr); margin: 0; }
   #strip canvas { height: 72px; margin-bottom: -10px; }
   #strip button { font-size: 16px; line-height: 1.1; align-content: start; }
 
-  body:not([data-view=welcome]) #demo { transform: translate(118px, calc(61px * var(--large) - 440px)) scale(var(--large)); }
+  body:not([data-view=home], [data-view=welcome]) #demo { transform: translate(118px, calc(61px * var(--large) - 440px)) scale(var(--large)); }
   [data-step=yes] #camera-box { transform: none; opacity: 1; visibility: visible; }
   #success { inset: auto auto 284px 24px; width: 460px; }
   #success-name { font-size: min(72px, 560px / var(--all-letters)); }
@@ -245,7 +263,15 @@ summary { min-height: 44px; cursor: pointer; }
 /* A phone on its side: the same, but without room for the album. */
 @media (min-width: 600px) and (max-height: 599px) {
   main { min-height: 300px; }
-  body:not([data-view=welcome]) main {
+  [data-view=home] main { max-width: 760px; }
+  #home { display: grid; grid-template: 'title title' auto 'learn introduction' 1fr 'learn more' auto 'learn language' auto / 1.2fr 1fr; }
+  #home .title { grid-area: title; }
+  #home h1 { font-size: 30px; }
+  #learn { grid-area: learn; }
+  #introduction { grid-area: introduction; align-self: center; }
+  #home .more { grid-area: more; grid-template-columns: 1fr; }
+  #home .language { grid-area: language; }
+  body:not([data-view=home], [data-view=welcome]) main {
     display: grid; grid-template: 'word camera' 1fr 'buttons camera' auto / 1fr 1fr; gap: 0 12px; max-width: 1000px; padding-bottom: 12px; direction: ltr;
   }
   [dir=rtl] main > * { direction: rtl; }
@@ -253,7 +279,7 @@ summary { min-height: 44px; cursor: pointer; }
   #lesson, #said { grid-area: word; align-self: center; }
   #word-name { font-size: min(56px, 230px / var(--letters)); }
   #buttons { grid-area: buttons; }
-  body:not([data-view=welcome]) #demo { transform: translate(-30px, -74px) rotate(-4deg) scale(.8); }
+  body:not([data-view=home], [data-view=welcome]) #demo { transform: translate(-30px, -74px) rotate(-4deg) scale(.8); }
   [data-step=yes] #camera-box { transform: none; opacity: 1; visibility: visible; }
   #success { inset: auto 50% 110px 24%; }
   #success-name { font-size: min(44px, 250px / var(--all-letters)); }
@@ -264,6 +290,9 @@ summary { min-height: 44px; cursor: pointer; }
   #welcome h1 { font-size: 40px; }
   [data-view=welcome] #demo { transform: translate(0, 20px) scale(.9); }
 }
+@media (min-width: 600px) and (max-width: 740px) and (max-height: 599px) { /* and a small one */
+  body:not([data-view=home], [data-view=welcome]) #demo { transform: translate(-52px, -74px) rotate(-4deg) scale(.62); }
+}
 /* A short phone, or one whose browser takes much of the screen: leave more room for the camera. */
 @media (max-width: 599px) and (max-height: 640px) {
   #lesson { min-height: 0; padding: 8px 0; font-size: 16px; }
@@ -271,7 +300,11 @@ summary { min-height: 44px; cursor: pointer; }
   #lesson .english { font-size: 17px; }
   #buttons button { height: 54px; }
   #demo { transform: translate(-48px, -96px) rotate(-6deg) scale(.82); }
+  #welcome h1 { font-size: 42px; }
+  #welcome { padding-bottom: 0; font-size: 16px; }
+  #welcome .privacy { font-size: 15px; }
 }
+@media (max-width: 350px) and (max-height: 640px) { #demo { transform: translate(-62px, -96px) rotate(-6deg) scale(.72); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; }

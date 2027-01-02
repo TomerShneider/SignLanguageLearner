@@ -8,6 +8,12 @@ export const TEXTS = {
     asl: 'שפת סימנים אמריקאית (ASL)',
     otherLanguage: 'English',
 
+    // The home screen
+    home: 'בית',
+    learn: 'ללמוד',
+    nextWord: 'המילה הבאה',
+    freeMode: 'מצב חופשי',
+
     // Turning the camera on
     welcome: 'אני מראה לך סימן, אתה עושה אותו מול המצלמה, וכל הצלחה הופכת למדבקה.',
     privacy: 'הכול קורה במכשיר שלך. הווידאו לא נשמר ולא נשלח.',
@@ -29,8 +35,6 @@ export const TEXTS = {
 
     // The camera
     camera: 'מצלמה',
-    practice: 'תרגול',
-    freeMode: 'מצב חופשי',
     realVideo: 'סרטון אמיתי',
     notSeen: 'לא רואים אותך. היכנס לתמונה.',
     tooClose: 'קרוב מדי. התרחק עד שרואים את הכתפיים והחזה.',
@@ -71,7 +75,7 @@ export const TEXTS = {
     collected: (count, all) => `${count} מתוך ${all}`,
     hasSticker: word => `${word}, יש מדבקה`,
     chooseFromAlbum: 'לוחצים על מילה כדי לתרגל אותה.',
-    backToPractice: 'חזרה לתרגול',
+    close: 'סגירה',
 
     // Settings
     settings: 'הגדרות',
@@ -106,6 +110,11 @@ export const TEXTS = {
     asl: 'American Sign Language (ASL)',
     otherLanguage: 'עברית',
 
+    home: 'Home',
+    learn: 'Learn',
+    nextWord: 'Next word',
+    freeMode: 'Free mode',
+
     welcome: 'I show you a sign, you do it in front of the camera, and every success becomes a sticker.',
     privacy: 'Everything happens on your device. The video is never saved or sent.',
     start: 'Turn on the camera',
@@ -127,8 +136,6 @@ export const TEXTS = {
     CameraStopped: 'The camera was disconnected.',
 
     camera: 'Camera',
-    practice: 'Practice',
-    freeMode: 'Free mode',
     realVideo: 'Real person',
     notSeen: 'I can’t see you. Step into the picture.',
     tooClose: 'Too close. Step back until your shoulders and chest are visible.',
@@ -167,7 +174,7 @@ export const TEXTS = {
     collected: (count, all) => `${count} of ${all}`,
     hasSticker: word => `${word}, collected`,
     chooseFromAlbum: 'Press a word to practise it.',
-    backToPractice: 'Back to practice',
+    close: 'Close',
 
     settings: 'Settings',
     done: 'Done',
