@@ -124,7 +124,9 @@ test('MOM is accepted even when the model is not sure, but only when the learner
   const unsure = new Recognizer(null, labels, WORDS);
   unsure.score = async () => Object.fromEntries(labels.map(label => [label, label === 'drink' ? 0.9 : 0.0001]));
   const signAgain = asked => practise(unsure, wordOf(asked), framesOf('mom'), FRAME_TIME);
-  assert.equal((await signAgain('mom')).word.id, 'mom');
+  const decision = await signAgain('mom');
+  assert.equal(decision.word.id, 'mom');
+  assert.equal(decision.correctedTo.id, 'mom');
   assert.equal((await signAgain('drink')).word.id, 'drink');
 });
 

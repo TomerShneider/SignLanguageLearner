@@ -218,9 +218,10 @@ function explainMiss(decision, word) {
 }
 
 // The three closest words, for developers.
-function showGuesses({ guesses, fps }) {
+function showGuesses({ guesses, fps, correctedTo }) {
   $('guesses').hidden = guesses.length === 0;
   $('speed').textContent = fps ? text('speed', fps) : '';
+  $('correction').textContent = correctedTo ? text('handCheck', nameOf(correctedTo)) : '';
   $('guess-rows').innerHTML = guesses.slice(0, 3).map(({ word, share }) => {
     const percent = `${Math.round(share * 100)}%`;
     const isAsked = mode === 'practice' && word === current;

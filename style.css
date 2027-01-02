@@ -163,7 +163,8 @@ dialog > .main { position: sticky; bottom: 24px; flex: none; width: 100%; margin
 #said-words > :last-child { margin-inline-end: auto; }
 #said-words canvas { display: block; height: 92px; margin: 0 auto -8px; }
 #said-words b { font-size: 22px; font-weight: 600; line-height: 1.1; }
-#said-words .english { display: block; font-size: 14px; text-align: center; }
+#said-words b { display: block; }
+#said-words .english { font-size: 14px; text-align: center; }
 #said-words div:last-child canvas { height: 134px; margin-bottom: -14px; }
 #said-words div:last-child b { font-size: 34px; }
 #said-words div:last-child .english { font-size: 18px; }
@@ -204,6 +205,8 @@ summary { min-height: 44px; cursor: pointer; }
 [data-step=yes] #guesses { top: 12px; }
 #guesses .heading { display: flex; justify-content: space-between; margin-bottom: 10px; }
 #guesses h2 { font-size: inherit; font-weight: 600; }
+#correction { margin-top: 10px; line-height: 1.2; }
+#correction:empty { display: none; }
 #guess-rows { display: grid; gap: 8px; }
 #guess-rows div { display: grid; grid-template-columns: 62px 1fr 44px; gap: 10px; align-items: center; line-height: 1.15; }
 #guess-rows i { height: 12px; min-width: 2px; border-radius: 6px; background: var(--ink); }

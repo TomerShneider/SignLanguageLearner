@@ -158,9 +158,10 @@ export class Recognizer {
 
   // The one word that is also checked directly: see openhand.js.
   checkOpenHand(decision, frames, frameTime) {
-    if (!decision.twoHands && holdsOpenHandAtChin(frames, frameTime)) {
-      decision.word = this.words.find(word => word.openHandAtChin);
-    }
+    if (decision.twoHands || !holdsOpenHandAtChin(frames, frameTime)) return;
+    const word = this.words.find(({ openHandAtChin }) => openHandAtChin);
+    decision.correctedTo = word === decision.word ? null : word; // the guesses alone said something else
+    decision.word = word;
   }
 
   // --- Free mode: keeps judging the last seconds ---

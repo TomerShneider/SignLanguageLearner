@@ -87,6 +87,7 @@ export const TEXTS = {
     developer: 'מצב מפתחים',
     developerNote: 'מראה מה המחשב ראה אחרי כל ניסיון, ושומר את הניסיונות: נקודות של הגוף והפנים, בלי וידאו.',
     whatWasSeen: 'מה המחשב ראה',
+    handCheck: word => `בדיקת היד: אגודל על הסנטר ואצבעות פרושות. לכן ${word}.`,
     speed: fps => `${fps} תמונות בשנייה`,
     attempts: count => count === 1 ? 'ניסיון אחד, שמור רק במכשיר הזה.' : `${count} ניסיונות, שמורים רק במכשיר הזה.`,
     attemptsFailed: 'הדפדפן לא נתן גישה לניסיונות השמורים. רענן את הדף ונסה שוב.',
@@ -182,6 +183,7 @@ export const TEXTS = {
     developerNote: 'Shows what the computer saw after every attempt, and keeps the attempts: '
       + 'points of the body and face, without video.',
     whatWasSeen: 'What the computer saw',
+    handCheck: word => `Hand check: thumb on the chin, fingers spread. So it is ${word}.`,
     speed: fps => `${fps} pictures a second`,
     attempts: count => `${count === 1 ? '1 attempt' : `${count} attempts`}, kept only on this device.`,
     attemptsFailed: 'The browser gave no access to the saved attempts. Refresh the page and try again.',

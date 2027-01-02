@@ -310,6 +310,22 @@ pageTest('a word from free mode does not show up in practice', {}, async page =>
   assert.equal(await page.textContent('#announcement'), '');
 });
 
+pageTest('the table says so when the check of the hand decided', {}, async page => {
+  await startCamera(page);
+  await setSetting(page, 'developer');
+  await attempt(page, 'mom', { correctedTo: { he: 'אמא', en: 'MOM' } });
+  await see(page, '#correction', 'לכן אמא');
+});
+
+pageTest('free mode in English does not write the word twice', {}, async page => {
+  await page.click('#other-language');
+  await startCamera(page);
+  await page.click('#mode');
+  await page.evaluate(() => globalThis.sayNext('mom'));
+  await see(page, '#said-words', 'Mom');
+  assert.equal(await page.isVisible('#said-words .english'), false);
+});
+
 pageTest('free mode does not listen behind another page', {}, async page => {
   await startCamera(page);
   await page.click('#mode');
@@ -343,6 +359,7 @@ pageTest('developer mode shows what was seen, and keeps attempts that can be exp
   await attempt(page, 'mom');
   await see(page, '#guesses', 'אבא');
   await see(page, '#speed', '20');
+  assert.equal(await page.isVisible('#correction'), false);
   await page.click('#open-settings');
   await see(page, '#attempts-count', 'ניסיון אחד');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-attempts')]);
