@@ -1,329 +1,161 @@
-// The page: the words, practice mode and free mode.
-import { advise } from './advice.js';
+// The page: the home screen, the way from it to every activity and back, the album and the settings.
 import { Album, drawStill } from './album.js';
-import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, letSleep, openCamera, pictures } from './camera.js';
+import { CAMERA_ERRORS, keepAwake } from './camera.js';
 import { Demo } from './character/demo.js';
-import { hideGuesses, keepAttempt, refreshAttempts, showGuesses } from './developer.js';
-import { fetchJson, loadBigFiles } from './download.js';
-import { $, announce, setButton, setSpoken } from './elements.js';
-import { toFrame } from './points.js';
-import { MAX_SIGN, Recognizer } from './recognizer.js';
+import { refreshAttempts } from './developer.js';
+import { $, setButton, setSpoken } from './elements.js';
+import { FreeMode } from './freemode.js';
+import { Lesson } from './lesson.js';
+import { Live } from './live.js';
+import { MAX_SIGN } from './recognizer.js';
 import { changeSetting, look, settings } from './settings.js';
-import { howTo, nameOf, text, translatePage } from './texts.js';
-import { Tracker } from './tracker.js';
+import { nameOf, text, translatePage } from './texts.js';
 import { WORDS } from './words.js';
 
 const camera = /** @type {HTMLVideoElement} */ ($('camera'));
-const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
-const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
+const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the others
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-const GREETING = WORDS.find(word => word.id === 'bye'); // the character waves on the first screen
+const GREETING = WORDS.find(word => word.id === 'bye'); // the character waves while the camera is turned on
 const WIDE = matchMedia('(min-width: 900px) and (min-height: 600px)'); // the same as in style.css
 
-let mode = 'practice'; // or 'free'
-let current; // the word being practised
-let said = []; // the words recognised in free mode
-let cameraOn = false;
-let tracker = null; // these two are loaded when the camera is first turned on
-let recognizer = null;
-
+const live = new Live(camera, $('hand-lines'), problem => setSpoken($('picture-quality'), problem ? text(problem) : ''));
 const demo = new Demo($('demo'));
-const album = new Album($('stickers'), WORDS, word => {
-  page('album').close();
-  setMode('practice');
-  chooseWord(word);
+const album = new Album($('stickers'), WORDS, practise);
+const lesson = new Lesson({
+  live, demo, album,
+  onWord: refresh,
+  stickerPlace: () => WIDE.matches ? album.stickerOf(lesson.word) : $('open-album'),
 });
+const freeMode = new FreeMode(live, demo);
 
-// --- What the page shows ---
+// --- From screen to screen ---
 
-// The step of an attempt decides what the two buttons at the bottom say and do. style.css moves the rest.
-const STEPS = {
-  ready: { main: ['ready', () => attempt()] },
-  countdown: { main: ['getReady'], second: ['stop', () => stop()] },
-  signing: { main: ['signNow'], second: ['stop', () => stop()] },
-  yes: { main: ['next', () => collect()], second: ['again', () => attempt()] },
-  collecting: { main: ['next'] },
-  miss: { main: ['again', () => attempt()], second: ['anotherWord', () => chooseWord(nextWord())] },
-};
-let step = 'ready';
+// What the learner can do, by the name that is kept in the browser's history. Every activity has:
+// view          what style.css shows for it, once the camera is on
+// enter, leave  when its screen opens and closes
+// begin         when the camera is on
+// refresh       shows its texts again, maybe in another language
+// and for the recognition (see live.js):
+// trackEvery    how long to wait before the next picture, in milliseconds
+// isListening   whether the pictures should be recognised now
+// hear          takes what was recognised
+const ACTIVITIES = { practice: lesson, free: freeMode };
 
-function setStep(newStep) {
-  clearTimeout(goingOn);
-  step = newStep;
-  document.body.dataset.step = step;
-  const { main, second } = STEPS[step];
-  const hadFocus = [$('main'), $('second')].includes(/** @type {HTMLElement} */ (document.activeElement));
-  setButton($('main'), main);
-  setButton($('second'), second);
-  $('second').hidden = !second;
-  if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
-  if (step === 'ready' || step === 'yes') $('how').textContent = howTo(current); // no longer what there was to fix
-  demo.setDetail(step === 'yes' ? 2.5 : 2);
-  demo.busy = step === 'signing';
+let activity = null; // null on the home screen
+
+// Every activity is a step in the browser's history, so that the phone's way back leads home. The address stays the
+// same: when it changes, a site on the home screen of an iPhone must ask for the camera again (WebKit bug 215884).
+function open(name) {
+  history.pushState({ activity: name }, '');
+  show(name);
 }
 
-// Brings the page in line with the state above.
+function show(name) {
+  for (const dialog of /** @type {NodeListOf<HTMLDialogElement>} */ (document.querySelectorAll('dialog[open]'))) dialog.close();
+  activity?.leave();
+  activity = live.activity = ACTIVITIES[name] ?? null;
+  activity?.enter();
+  if (!activity) live.turnOff();
+  else if (live.on) activity.begin();
+  else if (!mustReload) turnOnCamera();
+  refresh();
+  if (!activity) $('learn').focus({ preventScroll: true });
+}
+
+// A word was chosen in the album.
+function practise(word) {
+  if (activity === lesson) page('album').close();
+  else if (activity) {
+    history.replaceState({ activity: 'practice' }, '');
+    show('practice');
+  } else open('practice');
+  lesson.chooseWord(word);
+}
+
+addEventListener('popstate', event => show(event.state?.activity));
+$('learn').onclick = () => open('practice');
+$('free').onclick = () => open('free');
+for (const id of ['go-home', 'cancel']) $(id).onclick = () => history.back(); // the home screen is always one step back
+
+// Brings the page in line with where the learner is.
 function refresh() {
-  document.body.dataset.view = cameraOn ? mode : 'welcome';
-  demo.hidden = cameraOn && mode === 'free';
-  const shown = cameraOn ? current : GREETING;
+  document.body.dataset.view = !activity ? 'home' : live.on ? activity.view : 'welcome';
+  demo.hidden = !activity || (live.on && activity !== lesson);
+  const shown = live.on ? lesson.word : GREETING;
   if (demo.word !== shown) demo.show(shown);
-  setSpoken($('status'), text(status));
-  setButton($('start'), [start.label, start.action]);
-  $('mode').textContent = text(mode === 'practice' ? 'freeMode' : 'practice');
-  showSaid();
+  refreshWelcome();
+  placeStickers();
   $('album-count').textContent = text('collected', album.count, WORDS.length);
-  $('open-album').textContent = album.count ? text('stickers', album.count) : text('album');
-}
-
-// --- Words ---
-
-// Shows a word and waits until the learner is ready.
-function chooseWord(word) {
-  current = word;
-  stop();
-  for (const place of ['word', 'success']) {
-    $(`${place}-name`).textContent = nameOf(word);
-    $(`${place}-en`).textContent = word.en;
-  }
-  $('success-name').append('!');
-  const parts = nameOf(word).split(' ').map(part => part.length);
-  document.body.style.setProperty('--letters', String(Math.max(...parts)));
-  document.body.style.setProperty('--all-letters', String(nameOf(word).length));
-  $('real-video').setAttribute('href', `https://www.signasl.org/sign/${word.dictionary ?? word.id}`);
-  refresh();
-}
-
-// The next word in the list that was not learned yet, or simply the next one when all the others were.
-function nextWord() {
-  const start = WORDS.indexOf(current) + 1;
-  const following = [...WORDS.slice(start), ...WORDS.slice(0, start)].filter(word => word !== current);
-  return following.find(word => !album.has(word)) ?? following[0];
-}
-
-// --- Practice mode ---
-
-// The attempt in progress, or null. Stopping sets it to null, and attempt() then ends by itself.
-let running = null;
-let goingOn; // the timer that goes on by itself after a success
-
-async function attempt() {
-  const run = running = {};
-  const stopped = () => running !== run;
-  const word = current;
-  keepAwake();
-  hideGuesses();
-
-  setStep('countdown');
-  announce(`${nameOf(word)}. ${text('getReady')}`);
-  for (const number of [3, 2, 1]) {
-    $('countdown').textContent = String(number);
-    await wait(700);
-    if (stopped()) return;
+  for (const id of ['open-album', 'home-album']) {
+    $(id).textContent = album.count ? text('stickers', album.count) : text('album');
   }
 
-  setStep('signing');
-  announce(text('signNow'));
-  const decision = await recognizer.record(word, () => $('time-left').classList.add('running'));
-  $('time-left').classList.remove('running');
-  if (stopped()) return;
-  running = null;
-  if (settings.developer) {
-    showGuesses(decision, word);
-    keepAttempt(word, decision, tracker.brightness);
-  }
-  if (decision.word === word) succeed(word);
-  else miss(explainMiss(decision, word));
+  if (activity) return;
+  $('introduction').hidden = album.count > 0;
+  const next = lesson.wordToLearn();
+  $('next-word').textContent = nameOf(next);
+  if (demo.recordings) drawStill($('next-sign'), next, demo.recordings, look());
 }
 
-function stop() {
-  hideGuesses();
-  running = null;
-  recognizer?.cancel();
-  setStep('ready');
-}
-
-function succeed(word) {
-  album.add(word);
-  setStep('yes');
-  if (settings.autoNext) goingOn = setTimeout(collect, CELEBRATION);
-  announce(`${nameOf(word)}! ${text('wellDone')}`);
-}
-
-function miss({ seen, fix }) {
-  $('missed').textContent = seen;
-  $('how').textContent = fix;
-  setStep('miss');
-  announce(`${seen} ${fix}`);
-}
-
-// The character flies into the album as a sticker, and comes back with the next word.
-async function collect() {
-  setStep('collecting');
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await flyToAlbum();
-  if (step === 'collecting') chooseWord(nextWord()); // unless the learner pressed something meanwhile
-}
-
-// Where an element is on the screen of the lesson when nothing is moving, even if it is moving now.
-function placeOf(element) {
-  const place = { left: 0, top: 0 };
-  for (let part = element; part !== $('demo').offsetParent; part = part.offsetParent) {
-    place.left += part.offsetLeft;
-    place.top += part.offsetTop;
-  }
-  return place;
-}
-
-async function flyToAlbum() {
-  const SIZE = 0.2; // at the end of the flight
-  const target = WIDE.matches ? album.stickerOf(current) : $('open-album');
-  const goal = placeOf(target);
-  const right = goal.left + target.offsetWidth / 2 - $('demo').offsetWidth / 2;
-  const down = goal.top + target.offsetHeight - $('demo').offsetParent.clientHeight; // it is placed by its feet
-  const flight = $('demo').animate([
-    { transform: getComputedStyle($('demo')).transform },
-    { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 1, offset: 0.85 },
-    { transform: `translate(${right}px, ${down}px) scale(${SIZE})`, opacity: 0 },
-  ], { duration: 800, easing: 'cubic-bezier(.5, 0, .2, 1)' });
-  await flight.finished;
-  $('demo').animate([{ opacity: 0 }, { opacity: 1 }], 400);
-}
-
-// What went wrong, and what to do about it.
-function explainMiss(decision, word) {
-  if (decision.noHand) return { seen: text('noHand'), fix: text('noHandFix') };
-  if (decision.fps < 6) return { seen: text('tooSlow'), fix: text('tooSlowFix') };
-  if (decision.twoHands && !word.twoHands) return { seen: text('twoHands'), fix: text('twoHandsFix') };
-  const seen = decision.word ? text('lookedLike', nameOf(decision.word)) : text('almost');
-  const advice = advise(decision.frames, word);
-  return { seen, fix: advice ? text(advice) : howTo(word) };
-}
-
-// --- Free mode ---
-
-function showSaid() {
-  $('how-to-speak').hidden = said.length > 0;
-  $('clear-said').hidden = said.length === 0;
-  $('said-words').replaceChildren(...said.map(word => {
-    const item = document.createElement('div');
-    item.innerHTML = `<canvas width="290" height="320"></canvas>
-      <b>${nameOf(word)}</b><span class="english" lang="en">${word.en}</span>`;
-    if (demo.recordings) drawStill(item.querySelector('canvas'), word, demo.recordings, look());
-    return item;
-  }));
-  $('said-words').lastElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-}
-
-function sayWord(decision) {
-  const { word } = decision;
-  said.push(word);
-  announce(nameOf(word));
-  if (settings.developer) showGuesses(decision);
-  refresh();
-}
-
-function setMode(newMode) {
-  mode = newMode;
-  stop();
-  recognizer?.reset();
-  refresh();
+// A wide screen has room for the album next to the camera. Otherwise it is a page of its own.
+function placeStickers() {
+  const isBeside = WIDE.matches && activity !== null && live.on;
+  const place = isBeside ? $('strip') : $('album-place');
+  if ($('stickers').parentElement !== place) place.append($('stickers'));
+  if (isBeside && page('album').open) page('album').close();
 }
 
 // --- Turning the camera on ---
 
 let status = 'welcome'; // a key of texts.js
-let start = { label: ['start'], action: () => startCamera() }; // the button
+let start = { label: ['start'], action: () => turnOnCamera() }; // the button
+let mustReload = false; // after a failure that only loading the page again can repair
 
 function showWelcome(newStatus, label, action) {
   status = newStatus;
   start = { label, action };
-  refresh();
+  refreshWelcome();
 }
 
-async function startCamera() {
+function refreshWelcome() {
+  setSpoken($('status'), text(status));
+  setButton($('start'), [start.label, start.action]);
+}
+
+async function turnOnCamera() {
   if (!document.createElement('canvas').getContext('webgl2')) {
-    showWelcome('noGraphics', ['startAgain'], startCamera);
+    showWelcome('noGraphics', ['startAgain'], turnOnCamera);
     return;
   }
 
+  let wasOn = false;
+  showWelcome('waitingForCamera', ['oneMoment']);
   try {
-    keepAwake();
-    showWelcome('waitingForCamera', ['oneMoment']);
-    await openCamera(camera);
-    if (!recognizer) await loadRecognition();
-    cameraOn = true;
-    refresh();
-    $(mode === 'practice' ? 'main' : 'mode').focus({ preventScroll: true }); // the button that had it is gone
-    await watch();
+    await live.turnOn({
+      onLoading: part => {
+        showWelcome('loading', part === null ? ['oneMoment'] : ['loaded', Math.floor(part * 100)]);
+        $('start').style.setProperty('--part', String(part ?? 1));
+      },
+      onReady: () => {
+        wasOn = true;
+        refresh();
+        activity.begin();
+      },
+    });
   } catch (error) {
     console.error(error);
-    closeCamera(camera);
-    letSleep();
-    const wasOn = cameraOn;
-    cameraOn = false;
-    stop();
-    showQuality(null);
+    activity?.leave(); // stops what it was doing, and shows the same again when the camera is back
     if (CAMERA_ERRORS.includes(error.name)) {
-      showWelcome(error.name, ['startAgain'], startCamera);
+      showWelcome(error.name, ['startAgain'], turnOnCamera);
     } else {
       // The libraries cannot recover from a failure. Loading the page again also frees their memory.
+      mustReload = true;
       showWelcome(wasOn ? 'recognitionFailed' : 'loadingFailed', ['reload'], () => location.reload());
     }
+    refresh();
     $('start').focus({ preventScroll: true });
   }
 }
-
-async function loadRecognition() {
-  const files = await loadBigFiles(part => {
-    showWelcome('loading', ['loaded', Math.floor(part * 100)]);
-    $('start').style.setProperty('--part', String(part));
-  });
-  showWelcome('loading', ['oneMoment']);
-
-  ort.env.wasm.numThreads = 1; // more threads need HTTP headers that GitHub Pages cannot send
-  ort.env.wasm.wasmPaths = { wasm: files['ort/ort-wasm-simd-threaded.wasm'] };
-  const session = await ort.InferenceSession.create(files['signs.onnx'], { executionProviders: ['wasm'] });
-  const labels = await fetchJson('labels.json');
-  const newRecognizer = new Recognizer(session, labels, WORDS);
-  await newRecognizer.score(Array(20).fill(toFrame({}))); // the first run is slow, so get it over with now
-
-  tracker = await Tracker.load(name => files[`mp/${name}`] ?? `mp/${name}`);
-  recognizer = newRecognizer;
-  for (const url of Object.values(files)) URL.revokeObjectURL(url); // frees the memory
-}
-
-// How long to wait before tracking another picture, in milliseconds. Tracking blocks the page for a moment, and everything
-// that moves with it. So it follows the learner only while signing, and looks now and then whether they can be seen well.
-function trackEvery() {
-  if (document.querySelector('dialog[open]')) return Infinity;
-  if (mode === 'free' || step === 'countdown' || step === 'signing') return 0;
-  return step === 'ready' || step === 'miss' ? 1000 : Infinity; // nothing to see during the celebration
-}
-const isFollowing = () => trackEvery() === 0;
-
-// Tracks the learner for as long as the camera is on.
-async function watch() {
-  let lastTracked = -Infinity;
-  for await (const picture of pictures(camera)) {
-    if (!isFollowing()) $('hand-lines').hidden = true; // the video goes on without them
-    const time = performance.now();
-    if (time - lastTracked < trackEvery()) continue;
-    const tracked = await tracker.track(picture);
-    lastTracked = performance.now();
-    if (isFollowing()) drawHandLines($('hand-lines'), tracked);
-    if (!tracked) continue;
-
-    const frame = toFrame(tracked);
-    showQuality(judgePicture(frame, tracker.brightness));
-    if (!isFollowing() || (mode === 'practice' && !recognizer.recording)) continue;
-    const decision = await recognizer.push(frame, time);
-    if (decision && mode === 'free') sayWord(decision); // the mode may have changed while the model was running
-  }
-}
-
-const showQuality = key => setSpoken($('picture-quality'), key ? text(key) : '');
 
 // --- Settings ---
 
@@ -352,7 +184,8 @@ function applyLanguage() {
   chosen.checked = true;
   $('english-setting').hidden = settings.language === 'en';
   album.refresh();
-  chooseWord(current); // shows it, with everything around it
+  freeMode.refresh();
+  lesson.chooseWord(lesson.word); // shows it, with everything around it
 }
 
 function applySettings() {
@@ -362,6 +195,8 @@ function applySettings() {
   if (demo.recordings) {
     album.draw(demo.recordings, look());
     drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look());
+    freeMode.refresh();
+    refresh();
   }
   refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
 }
@@ -369,55 +204,53 @@ function applySettings() {
 // --- Start ---
 
 // How large the character is when it is large: as much as the room above the words allows.
-// A wide screen has room for the album next to the lesson. Otherwise it is a page of its own.
 function fitToScreen() {
   const CHARACTER_HEIGHT = 255;
   const wordsHeight = WIDE.matches ? 490 : 410;
   const large = Math.min(1.6, innerWidth / 280, (innerHeight - wordsHeight) / CHARACTER_HEIGHT);
   document.body.style.setProperty('--large', String(Math.max(0.6, large)));
-
-  const place = WIDE.matches ? $('strip') : $('album-place');
-  if ($('stickers').parentElement !== place) place.append($('stickers'));
-  if (WIDE.matches && page('album').open) page('album').close();
 }
-addEventListener('resize', fitToScreen);
+addEventListener('resize', () => {
+  fitToScreen();
+  placeStickers();
+});
 fitToScreen();
 
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
 document.addEventListener('visibilitychange', () => {
-  if (!cameraOn || document.visibilityState !== 'visible') return;
+  if (!live.on || document.visibilityState !== 'visible') return;
   keepAwake();
   camera.play().catch(console.warn); // the phone may have paused it while another app was open
 });
-$('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
-$('open-album').onclick = () => {
-  stop();
-  page('album').showModal();
-};
+
+// The album and the settings open over every screen.
+for (const id of ['album', 'settings']) {
+  $(`home-${id}`).onclick = $(`open-${id}`).onclick = () => {
+    activity?.leave();
+    page(id).showModal();
+  };
+}
 $('close-album').onclick = () => page('album').close();
-$('open-settings').onclick = () => {
-  stop();
-  page('settings').showModal();
-};
 $('close-settings').onclick = () => page('settings').close();
-$('clear-said').onclick = () => {
-  said = [];
-  refresh();
-};
+
 // Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);
   const usedElsewhere = target.closest('button, a') || document.querySelector('dialog[open]');
   if (event.code !== 'Space' || usedElsewhere || !$('main').checkVisibility()) return;
   event.preventDefault();
-  if (!event.repeat) $(running ? 'second' : 'main').click();
+  if (!event.repeat) lesson.press();
 });
 
-current = nextWord();
 applyLanguage();
 applySettings();
 demo.start().then(applySettings).catch(error => {
   console.error(error);
   $('demo-error').hidden = false;
 });
+
+// Loading the page again stays where the learner was, but the camera waits for a tap.
+activity = live.activity = ACTIVITIES[history.state?.activity] ?? null;
+activity?.enter();
+refresh();

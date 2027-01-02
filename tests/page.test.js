@@ -61,9 +61,16 @@ const fails = path => page => page.route(`**/${path}*`, route => route.fulfill({
 
 const see = (page, selector, text) => page.locator(selector).filter({ hasText: text, visible: true }).waitFor();
 
+// From the home screen, or from where the page was loaded again.
 async function startCamera(page) {
-  await page.click('#start');
+  await page.click('#learn:visible, #start:visible');
   await page.locator('#camera').waitFor();
+}
+
+async function openFreeMode(page) {
+  if (await page.isVisible('#go-home')) await page.click('#go-home');
+  await page.click('#free');
+  await page.locator('#said').waitFor();
 }
 
 // After a failure, the button loads the page again.
@@ -166,7 +173,7 @@ pageTest('the album opens, closes, and leads from free mode back to practice', {
   await page.click('#open-album');
   await page.click('#close-album');
   await see(page, '#main', 'אני מוכן');
-  await page.click('#mode');
+  await openFreeMode(page);
   await choose(page, 'אבא');
   await see(page, '#word-name', 'אבא');
   await see(page, '#main', 'אני מוכן');
@@ -199,7 +206,7 @@ const visibleText = page => page.evaluate(() => `${document.title} ${document.bo
 
 pageTest('the page speaks English too, and the signs stay the same', {}, async page => {
   await page.click('#other-language');
-  await see(page, '#start', 'Turn on the camera');
+  await see(page, '#learn', 'Next word');
   await startCamera(page);
   await see(page, '#word-name', 'Hello');
   await attempt(page, 'mom', {}, '#main', 'Now sign it');
@@ -298,13 +305,14 @@ pageTest('a word that may be signed with two hands is not blamed for it', {}, as
 
 pageTest('a word from free mode does not show up in practice', {}, async page => {
   await startCamera(page);
-  await page.click('#mode');
+  await openFreeMode(page);
   await page.evaluate(() => {
     globalThis.pushTakes = 500;
     globalThis.sayNext('mom');
   });
   await page.waitForTimeout(200);
-  await page.click('#mode');
+  await page.click('#go-home');
+  await startCamera(page);
   await page.waitForTimeout(600);
   await see(page, '#main', 'אני מוכן');
   assert.equal(await page.textContent('#announcement'), '');
@@ -320,7 +328,7 @@ pageTest('the table says so when the check of the hand decided', {}, async page 
 pageTest('free mode in English does not write the word twice', {}, async page => {
   await page.click('#other-language');
   await startCamera(page);
-  await page.click('#mode');
+  await openFreeMode(page);
   await page.evaluate(() => globalThis.sayNext('mom'));
   await see(page, '#said-words', 'Mom');
   assert.equal(await page.isVisible('#said-words .english'), false);
@@ -328,7 +336,7 @@ pageTest('free mode in English does not write the word twice', {}, async page =>
 
 pageTest('free mode does not listen behind another page', {}, async page => {
   await startCamera(page);
-  await page.click('#mode');
+  await openFreeMode(page);
   await page.click('#open-settings');
   await page.evaluate(() => globalThis.sayNext('mom'));
   await page.waitForTimeout(500);
@@ -337,7 +345,7 @@ pageTest('free mode does not listen behind another page', {}, async page => {
 
 pageTest('free mode collects the words', {}, async page => {
   await startCamera(page);
-  await page.click('#mode');
+  await openFreeMode(page);
   assert.equal(await page.isVisible('#main'), false);
   for (const id of ['mom', 'hello']) {
     await page.evaluate(word => globalThis.sayNext(word), id);
@@ -347,7 +355,8 @@ pageTest('free mode collects the words', {}, async page => {
   await page.click('#clear-said');
   assert.equal(await page.textContent('#said-words'), '');
   assert.equal(await page.isVisible('#how-to-speak'), true);
-  await page.click('#mode');
+  await page.click('#go-home');
+  await startCamera(page);
   assert.equal(await page.isVisible('#main'), true);
 });
 
@@ -435,6 +444,102 @@ pageTest('the big files are downloaded only on the first visit', {}, async page 
   assert.equal(kept, BIG_FILES.length); // the old version is gone
 });
 
+// --- From screen to screen ---
+
+// Remembers every camera stream that was opened.
+const watchStreams = page => page.addInitScript(() => {
+  const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  globalThis.streams = [];
+  navigator.mediaDevices.getUserMedia = async options => {
+    await globalThis.beforeCamera;
+    const stream = await open(options);
+    globalThis.streams.push(stream);
+    return stream;
+  };
+});
+const camerasOn = page => page.evaluate(() => (
+  globalThis.streams.filter(stream => stream.getTracks().some(track => track.readyState === 'live')).length));
+
+pageTest('the home screen asks for nothing, and shows the next word', { prepare: watchStreams }, async page => {
+  const downloaded = [];
+  page.on('request', request => { if (isBig(request)) downloaded.push(request.url()); });
+  await see(page, '#next-word', 'שלום');
+  await see(page, '#introduction', 'אני מראה לך סימן');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => globalThis.streams.length), 0);
+  assert.equal(downloaded.length, 0);
+
+  await startCamera(page);
+  await attempt(page, 'hello');
+  await see(page, '#success', 'שלום!');
+  await page.goBack();
+  await see(page, '#next-word', 'תודה');
+  await see(page, '#home-album', 'מדבקה אחת');
+  assert.equal(await page.isVisible('#introduction'), false);
+  await startCamera(page);
+  await see(page, '#word-name', 'תודה');
+  await see(page, '#main', 'אני מוכן');
+});
+
+pageTest('the camera is on only where it is needed, and comes back', { prepare: watchStreams }, async page => {
+  await startCamera(page);
+  assert.equal(await camerasOn(page), 1);
+  await page.click('#main'); // leaving stops the attempt too
+  await page.goBack();
+  await see(page, '#next-word', 'שלום');
+  assert.equal(await camerasOn(page), 0);
+  await page.goForward();
+  await see(page, '#main', 'אני מוכן');
+  assert.equal(await camerasOn(page), 1);
+  await attempt(page, 'hello');
+  await see(page, '#success', 'שלום!');
+});
+
+pageTest('leaving while the camera opens turns it off, and the next time works', { prepare: watchStreams }, async page => {
+  await page.evaluate(() => {
+    globalThis.beforeCamera = new Promise(resolve => { globalThis.allowCamera = resolve; });
+  });
+  await page.click('#learn');
+  await see(page, '#status', 'ממתין');
+  await page.click('#cancel');
+  await page.click('#free'); // and another activity waits for the same permission
+  await see(page, '#status', 'ממתין');
+  await page.evaluate(() => globalThis.allowCamera());
+  await page.locator('#said').waitFor();
+  assert.equal(await camerasOn(page), 1);
+  await page.click('#go-home');
+  await see(page, '#learn', 'ללמוד');
+  await page.waitForTimeout(300);
+  assert.equal(await camerasOn(page), 0);
+});
+
+pageTest('a word can be chosen in the album from the home screen', {}, async page => {
+  await page.click('#home-album');
+  await page.click('#stickers button:has-text("אבא")');
+  await page.locator('#camera').waitFor();
+  await see(page, '#word-name', 'אבא');
+  await page.goBack();
+  await see(page, '#next-word', 'אבא');
+});
+
+pageTest('the way back closes a page that is open', {}, async page => {
+  await startCamera(page);
+  await page.click('#open-settings');
+  await page.goBack();
+  await see(page, '#learn', 'ללמוד');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+});
+
+pageTest('after a failure the home screen still works, and the button to repair it stays', {
+  prepare: fails('signs.onnx'),
+}, async page => {
+  await page.click('#learn');
+  await see(page, '#status', 'הטעינה נכשלה');
+  await page.click('#cancel');
+  await page.click('#free');
+  await see(page, '#start', 'טעינה מחדש');
+});
+
 // --- When something goes wrong ---
 
 pageTest('a download that gets stuck starts again by itself', {
@@ -475,7 +580,7 @@ pageTest('a demo that does not load says so', { prepare: fails('demos.json') }, 
 
 for (const file of ['signs.onnx', 'labels.json']) {
   pageTest(`a failed download of ${file} can be tried again`, { prepare: fails(file) }, async page => {
-    await page.click('#start');
+    await page.click('#learn');
     await see(page, '#status', 'הטעינה נכשלה');
     await page.unroute(`**/${file}*`);
     await reload(page);
@@ -486,7 +591,7 @@ for (const file of ['signs.onnx', 'labels.json']) {
 pageTest('without access to a camera the page explains why', {
   prepare: page => page.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined })),
 }, async page => {
-  await page.click('#start');
+  await page.click('#learn');
   await see(page, '#status', 'https');
 });
 
@@ -524,7 +629,7 @@ pageTest('when the video does not play, the camera is turned off', {
     };
   }),
 }, async page => {
-  await page.click('#start');
+  await page.click('#learn');
   await see(page, '#start', 'טעינה מחדש');
   assert.deepEqual(await page.evaluate(() => globalThis.stream.getTracks().map(track => track.readyState)), ['ended']);
 });
@@ -533,7 +638,7 @@ pageTest('a library that failed to load works after loading the page again', {
   realModels: true,
   prepare: fails('ort/ort-wasm-simd-threaded.mjs'),
 }, async page => {
-  await page.click('#start');
+  await page.click('#learn');
   await see(page, '#status', 'הטעינה נכשלה');
   await page.unroute('**/ort/ort-wasm-simd-threaded.mjs*');
   await reload(page);
