@@ -59,7 +59,8 @@ function show(name) {
   else if (live.on) activity.begin();
   else if (!mustReload) turnOnCamera();
   refresh();
-  if (!activity) $('learn').focus({ preventScroll: true });
+  // The button that had the focus is gone. An activity moves it again when the camera is on.
+  if (!live.on) $(activity ? 'start' : 'learn').focus({ preventScroll: true });
 }
 
 // A word was chosen in the album.
@@ -72,10 +73,21 @@ function practise(word) {
   lesson.chooseWord(word);
 }
 
-addEventListener('popstate', event => show(event.state?.activity));
+let isGoingBack = false; // it takes the browser a moment, and a second tap would leave the site
+
+// The home screen is always one step back.
+function goHome() {
+  if (!isGoingBack) history.back();
+  isGoingBack = true;
+}
+
+addEventListener('popstate', event => {
+  isGoingBack = false;
+  show(event.state?.activity);
+});
 $('learn').onclick = () => open('practice');
 $('free').onclick = () => open('free');
-for (const id of ['go-home', 'cancel']) $(id).onclick = () => history.back(); // the home screen is always one step back
+$('go-home').onclick = $('cancel').onclick = goHome;
 
 // Brings the page in line with where the learner is.
 function refresh() {
@@ -129,9 +141,9 @@ async function turnOnCamera() {
   }
 
   let wasOn = false;
-  showWelcome('waitingForCamera', ['oneMoment']);
   try {
     await live.turnOn({
+      onOpening: () => showWelcome('waitingForCamera', ['oneMoment']),
       onLoading: part => {
         showWelcome('loading', part === null ? ['oneMoment'] : ['loaded', Math.floor(part * 100)]);
         $('start').style.setProperty('--part', String(part ?? 1));

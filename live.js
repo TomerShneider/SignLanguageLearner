@@ -22,8 +22,9 @@ export class Live {
   }
 
   // Resolves when the camera was turned off, and fails when something went wrong.
+  // onOpening is called when the browser is asked for the camera.
   // onLoading is called with the part of the big files that is here, or with null when only preparing them is left.
-  turnOn({ onLoading, onReady }) {
+  turnOn({ onOpening, onLoading, onReady }) {
     const turn = this.turn = {};
     const isWanted = () => this.turn === turn;
     const before = this.work;
@@ -34,6 +35,7 @@ export class Live {
       if (!isWanted()) return;
       try {
         if (this.broken) throw this.broken;
+        onOpening();
         await openCamera(this.video);
         if (!isWanted()) return;
         if (!this.recognizer) await this.load(onLoading); // goes on when the learner leaves, to be ready for the next time

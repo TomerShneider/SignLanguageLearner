@@ -513,6 +513,77 @@ pageTest('leaving while the camera opens turns it off, and the next time works',
   assert.equal(await camerasOn(page), 0);
 });
 
+pageTest('a double tap on the way home does not leave the site', {}, async page => {
+  await startCamera(page);
+  await page.evaluate(() => {
+    document.getElementById('go-home').click();
+    document.getElementById('go-home').click();
+  });
+  await see(page, '#learn', 'ללמוד');
+  await page.waitForTimeout(300);
+  assert.match(page.url(), /^http/);
+  await startCamera(page); // and the button works again
+  await page.click('#go-home');
+  await see(page, '#learn', 'ללמוד');
+});
+
+pageTest('the screen may turn off at home, even when the browser was slow to keep it on', {
+  prepare: page => page.addInitScript(() => {
+    globalThis.locks = [];
+    Object.defineProperty(navigator, 'wakeLock', { value: {
+      request: async () => {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const lock = { released: false, release: () => { lock.released = true; } };
+        globalThis.locks.push(lock);
+        return lock;
+      },
+    } });
+  }),
+}, async page => {
+  const held = () => page.evaluate(() => globalThis.locks.filter(lock => !lock.released).length);
+  for (const id of ['learn', 'cancel', 'learn']) {
+    await page.evaluate(button => document.getElementById(button).click(), id);
+    await page.waitForTimeout(50);
+  }
+  await page.locator('#camera').waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await held(), 1);
+  await page.click('#go-home');
+  await page.waitForTimeout(500);
+  assert.equal(await held(), 0);
+});
+
+pageTest('from the keyboard, the focus follows from screen to screen', { prepare: watchStreams }, async page => {
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  await page.evaluate(() => {
+    globalThis.beforeCamera = new Promise(resolve => { globalThis.allowCamera = resolve; });
+  });
+  await page.focus('#learn');
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'start');
+  await page.evaluate(() => globalThis.allowCamera());
+  await page.locator('#camera').waitFor();
+  assert.equal(await focused(), 'main');
+  await page.goBack();
+  await see(page, '#learn', 'ללמוד');
+  assert.equal(await focused(), 'learn');
+});
+
+pageTest('coming back while the files load goes on with the loading', {
+  prepare: page => page.route('**/labels.json', async route => {
+    await new Promise(resolve => setTimeout(resolve, 2500)); // the last thing to load
+    await route.continue();
+  }),
+}, async page => {
+  await page.click('#learn');
+  await see(page, '#status', 'בפעם הראשונה');
+  await page.click('#cancel');
+  await page.click('#learn');
+  await see(page, '#status', 'בפעם הראשונה');
+  await page.locator('#camera').waitFor();
+  await see(page, '#main', 'אני מוכן');
+});
+
 pageTest('a word can be chosen in the album from the home screen', {}, async page => {
   await page.click('#home-album');
   await page.click('#stickers button:has-text("אבא")');

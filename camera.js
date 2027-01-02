@@ -33,17 +33,22 @@ export function closeCamera(video) {
 // A phone would turn its screen off, because nobody touches it during an attempt. Safari allows this only just after
 // a tap, and forgets it when the learner goes to another app, so ask again on every tap that starts something.
 let wakeLock = null;
+let isWakeful = false; // false when the screen may turn off, also while a request is still on its way
 
 export async function keepAwake() {
+  isWakeful = true;
   if (wakeLock && !wakeLock.released) return;
   try {
-    wakeLock = await navigator.wakeLock?.request('screen');
+    const lock = await navigator.wakeLock?.request('screen');
+    if (isWakeful && (!wakeLock || wakeLock.released)) wakeLock = lock;
+    else lock?.release();
   } catch (error) {
     console.warn('The screen may turn off.', error);
   }
 }
 
 export function letSleep() {
+  isWakeful = false;
   wakeLock?.release();
   wakeLock = null;
 }
