@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { advise } from '../advice.js';
 import { BIG_FILES } from '../download.js';
-import { describe, poseAt } from '../character/movement.js';
+import { describe, poseAt, turnInto } from '../character/movement.js';
 import { holdsOpenHandAtChin } from '../openhand.js';
 import { NOSE, POINT_COUNT, RIGHT_HAND, toFrame } from '../points.js';
 import { Recognizer, decide } from '../recognizer.js';
@@ -124,7 +124,9 @@ test('MOM is accepted even when the model is not sure, but only when the learner
   const unsure = new Recognizer(null, labels, WORDS);
   unsure.score = async () => Object.fromEntries(labels.map(label => [label, label === 'drink' ? 0.9 : 0.0001]));
   const signAgain = asked => practise(unsure, wordOf(asked), framesOf('mom'), FRAME_TIME);
-  assert.equal((await signAgain('mom')).word.id, 'mom');
+  const decision = await signAgain('mom');
+  assert.equal(decision.word.id, 'mom');
+  assert.equal(decision.correctedTo.id, 'mom');
   assert.equal((await signAgain('drink')).word.id, 'drink');
 });
 
@@ -177,10 +179,22 @@ test('a person lit in front of a black wall is not taken for a dark room', () =>
   assert.ok(brightnessOf(picture(1, 30)) < DARK);
 });
 
+test('the character turns from one word into another without a jump', () => {
+  const shownAt = (id, seconds) => {
+    return { pose: poseAt(demos[id], seconds, 11), traits: describe(demos[id]) };
+  };
+  const from = shownAt('hungry', 1), to = shownAt('dad', 0.4);
+  const close = (a, b) => a.pose.flat().every((value, i) => Math.abs(value - b.pose.flat()[i]) < 1e-9);
+  assert.ok(close(turnInto(from, to, 0), from));
+  assert.ok(close(turnInto(from, to, 1), to));
+  assert.equal(turnInto(from, to, 1).traits.zoom, to.traits.zoom);
+});
+
 test('the drawing has a complete pose at every moment', () => {
   for (const word of WORDS) {
     const frames = demos[word.id];
-    const { headSize } = describe(frames);
+    const { headSize, zoom } = describe(frames);
+    assert.ok(zoom > 0.5 && zoom <= 1, word.id);
     assert.ok(headSize >= 1 && headSize <= 1.25, word.id);
     for (let seconds = 0; seconds < 8; seconds += 0.03) {
       const pose = poseAt(frames, seconds, 11, word.repeat);

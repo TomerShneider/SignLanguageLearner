@@ -5,7 +5,7 @@ import { draw } from './figure.js';
 export const WIDTH = 290, HEIGHT = 320;
 const EDGE = 8;
 const FIGURE_WIDTH = 270, FIGURE_HEIGHT = 300;
-const EDGE_COPIES = 20;
+const EDGE_COPIES = 14;
 
 const layer = document.createElement('canvas').getContext('2d'); // the figure alone, before it gets its edge
 

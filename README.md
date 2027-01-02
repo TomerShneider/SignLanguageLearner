@@ -24,7 +24,7 @@
 | `words.js` | המילים: מה הלומד רואה, ואיך נראה סימן נכון |
 | `app.js`, `index.html`, `style.css` | הדף: פתיחה, תרגול ומצב חופשי, בטלפון ובמחשב |
 | `album.js` | האלבום: אילו מילים הצליחו, והמדבקות שלהן |
-| `camera.js` | פתיחת המצלמה, והצגת התמונה עם סימון הידיים |
+| `camera.js` | פתיחת המצלמה, התמונות שלה, סימון הידיים ומסך שלא נכבה |
 | `tracker.js` | תמונה ← נקודות גוף |
 | `points.js` | המבנה המשותף של פריים, ומדידות עליו |
 | `recognizer.js` | פריימים ← מילה |
@@ -60,7 +60,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 
 1. לבחור סימן מתוך `labels.json`.
 2. להוסיף אותו ל-`words.js`, עם הסבר בעברית ובאנגלית. ההסבר על כל שדה נמצא בראש הקובץ.
-3. להוסיף את התנועה שלו ל-`demos.json`: רשימת פריימים, וכל פריים הוא 25 נקודות גוף ואחריהן 21 נקודות של יד ימין. x ו-y באותו קנה מידה.
+3. להוסיף את התנועה שלו ל-`demos.json`: רשימת פריימים, וכל פריים הוא 25 נקודות גוף ואחריהן 21 נקודות של יד ימין. הכתפיים במרחק 1 זו מזו, האמצע שלהן ב-x = 0 והאף ב-y = 0.
 4. להריץ את הבדיקות.
 
 ## דיוק
@@ -87,7 +87,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 | כלי | מה הוא עושה |
 | --- | --- |
 | `convert_model.py` | מודל TensorFlow Lite המקורי ← `signs.onnx` |
-| `build_demos.py` | הקלטות של מסמנים ← `demos.json` |
+| `build_demos.py`, `corrections.py` | הקלטות של מסמנים ← `demos.json`, עם תיקון לכל סימן |
 | `build_icon.js` | הדמות ← `icon.png` |
 | `extract_points.py` | סרטונים ← הקלטות למדידה, גם בחושך או בזווית מדומים |
 | `evaluate.js` | הקלטות, או `sign-tries.json` של לומד ← אחוזי דיוק |
@@ -102,7 +102,7 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 ## קרדיטים
 
 - מודל הזיהוי: hoyso48, מקום ראשון ב-Google Isolated Sign Language Recognition (MIT). פרטים ב-`LICENSE-NOTICE.txt`.
-- נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0). ב"אמא" וב"מים" המעקב איבד אצבעות, ולכן היד צוירה מחדש לפי הסימן הנכון, והזרוע היא מההקלטה. זה נעשה ב-`tools/build_demos.py`.
+- נתוני האימון וההדגמות: Google Isolated Sign Language Recognition (CC BY 4.0). ההדגמות מבוססות עליהן: ב-13 מתוך 15 המילים התנועה תוקנה או הודגשה כדי ללמד את הסימן הנכון. ההסבר לכל מילה ב-`tools/corrections.py`.
 - MediaPipe (Apache 2.0), מ-npm: `@mediapipe/holistic` 0.5.1675471629 ו-`@mediapipe/hands` 0.4.1675469240.
 - הגופן Fredoka (SIL Open Font License), מ-npm: `@fontsource/fredoka` 6.0.1. הרישיון ב-`fonts/`.
 - ONNX Runtime (MIT), מ-npm: `onnxruntime-web` 1.31.1.

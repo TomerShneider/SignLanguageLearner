@@ -9,6 +9,7 @@ export class Tracker {
   brightness = 200;
 
   async track() {
+    globalThis.picturesTracked = (globalThis.picturesTracked ?? 0) + 1;
     if (globalThis.trackerCrashes) throw new Error('The tracker crashed');
     const poseLandmarks = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
     poseLandmarks[11].x = 0.7;

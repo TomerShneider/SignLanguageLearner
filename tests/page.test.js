@@ -238,6 +238,57 @@ pageTest('the page can go on by itself after a success', {}, async page => {
   await see(page, '#success', 'תודה!');
 });
 
+pageTest('the tracker rests between attempts, so that everything moves smoothly', {}, async page => {
+  await startCamera(page);
+  const trackedIn = async milliseconds => {
+    await page.evaluate(() => { globalThis.picturesTracked = 0; });
+    await page.waitForTimeout(milliseconds);
+    return page.evaluate(() => globalThis.picturesTracked);
+  };
+  assert.ok(await trackedIn(2000) <= 3);
+  await page.click('#main');
+  assert.ok(await trackedIn(1000) > 5);
+  await page.click('#open-settings');
+  assert.ok(await trackedIn(2000) <= 3);
+});
+
+pageTest('the character goes on from where it was when the word changes', {}, async page => {
+  const moved = await page.evaluate(async () => {
+    const { Demo } = await import(new URL('character/demo.js', location.href).href);
+    const { WORDS } = await import(new URL('words.js', location.href).href);
+    const demo = new Demo(document.createElement('canvas'));
+    demo.hidden = true; // it is drawn only here
+    demo.word = WORDS.find(word => word.id === 'hungry');
+    await demo.start();
+    demo.startTime = 0;
+    demo.draw(1500);
+    const old = demo.shown.pose;
+    demo.show(WORDS.find(word => word.id === 'dad'));
+    demo.draw(demo.startTime + 10);
+    return Math.max(...demo.shown.pose.map((point, i) => Math.hypot(point[0] - old[i][0], point[1] - old[i][1])));
+  });
+  assert.ok(moved < 0.05, `${moved} shoulder widths`);
+});
+
+pageTest('the screen stays on while the camera is on', {
+  prepare: page => page.addInitScript(() => {
+    Object.defineProperty(navigator, 'wakeLock', { value: {
+      request: async () => {
+        globalThis.screenKeptOn = true;
+        const lock = { released: false, release: () => { lock.released = true; globalThis.screenKeptOn = false; } };
+        return lock;
+      },
+    } });
+  }),
+}, async page => {
+  await startCamera(page);
+  assert.equal(await page.evaluate(() => globalThis.screenKeptOn), true);
+  await page.click('#main');
+  await page.evaluate(() => { globalThis.trackerCrashes = true; });
+  await see(page, '#status', 'הזיהוי נעצר');
+  assert.equal(await page.evaluate(() => globalThis.screenKeptOn), false);
+});
+
 pageTest('a word that may be signed with two hands is not blamed for it', {}, async page => {
   await startCamera(page);
   await choose(page, 'שמח');
@@ -257,6 +308,22 @@ pageTest('a word from free mode does not show up in practice', {}, async page =>
   await page.waitForTimeout(600);
   await see(page, '#main', 'אני מוכן');
   assert.equal(await page.textContent('#announcement'), '');
+});
+
+pageTest('the table says so when the check of the hand decided', {}, async page => {
+  await startCamera(page);
+  await setSetting(page, 'developer');
+  await attempt(page, 'mom', { correctedTo: { he: 'אמא', en: 'MOM' } });
+  await see(page, '#correction', 'לכן אמא');
+});
+
+pageTest('free mode in English does not write the word twice', {}, async page => {
+  await page.click('#other-language');
+  await startCamera(page);
+  await page.click('#mode');
+  await page.evaluate(() => globalThis.sayNext('mom'));
+  await see(page, '#said-words', 'Mom');
+  assert.equal(await page.isVisible('#said-words .english'), false);
 });
 
 pageTest('free mode does not listen behind another page', {}, async page => {
@@ -292,6 +359,7 @@ pageTest('developer mode shows what was seen, and keeps attempts that can be exp
   await attempt(page, 'mom');
   await see(page, '#guesses', 'אבא');
   await see(page, '#speed', '20');
+  assert.equal(await page.isVisible('#correction'), false);
   await page.click('#open-settings');
   await see(page, '#attempts-count', 'ניסיון אחד');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-attempts')]);

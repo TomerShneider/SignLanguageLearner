@@ -4,7 +4,7 @@ import { drawFace, drawHair } from './head.js';
 import {
   EYES, HAND, LEFT_ELBOW, LEFT_SHOULDER, LEFT_WRIST, NOSE, RIGHT_ELBOW, RIGHT_SHOULDER,
 } from './movement.js';
-import { across, between, distance, drawLimb, drawSleeve, middle, moveBy, strokeLine } from './shapes.js';
+import { across, between, drawLimb, drawSleeve, middle, moveBy, strokeLine } from './shapes.js';
 
 const INK = '#221a33';
 const SKIN = '#f9b384';
@@ -21,13 +21,11 @@ const HAND_SCALE = 1.24; // the hand is drawn larger than life, because it is wh
 // shirt                any number. Each has its own colour.
 export function draw(context, width, height, pose, traits, { mood, colourFingertips, shirt = 0 }) {
   const clothes = SHIRTS[shirt % SHIRTS.length];
-  // Everything is measured in shoulder widths. The nose stays at a fixed height.
+  // Everything is measured in shoulder widths, as the pose is. The nose stays at a fixed height.
   const unit = Math.min(height / 2.8, width / 2.3) * traits.zoom;
-  const centre = middle(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER])[0];
-  const shoulders = distance(pose[LEFT_SHOULDER], pose[RIGHT_SHOULDER]);
   const points = pose.map(([x, y]) => [
-    width / 2 - unit * 0.09 - (x - centre) / shoulders * unit, // mirrored, so the learner copies it as in a mirror
-    unit * 1.06 + (y - pose[NOSE][1]) / shoulders * unit,
+    width / 2 - unit * (0.09 + x), // mirrored, so the learner copies it as in a mirror
+    unit * (1.06 + y),
   ]);
   const head = headPlace(points, unit, Math.min(1.1, traits.headSize) * unit * 1.2);
   const hand = enlarge(points.slice(HAND), traits.touching);

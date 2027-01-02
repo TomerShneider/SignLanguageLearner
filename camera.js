@@ -1,4 +1,4 @@
-// The camera: opening it, reading its pictures, and showing them with the hands marked.
+// The camera: opening it, reading its pictures, and marking the hands on them.
 import { LEFT_SHOULDER, NOSE, RIGHT_SHOULDER, wasFound, x, y } from './points.js';
 import { DARK } from './tracker.js';
 
@@ -9,11 +9,9 @@ export const CAMERA_ERRORS = ['NoCameraAccess', 'NotAllowedError', 'NotFoundErro
 
 const cameraError = name => Object.assign(new Error(name), { name });
 
-// Returns a playing video of the learner.
-export async function openCamera() {
+// Plays the learner in a video element.
+export async function openCamera(video) {
   if (!navigator.mediaDevices) throw cameraError('NoCameraAccess'); // browsers hide it on plain http
-  const video = document.createElement('video');
-  video.muted = video.playsInline = true; // without these, phones refuse to play it inside the page
   video.srcObject = await navigator.mediaDevices.getUserMedia({
     video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },
   });
@@ -23,12 +21,34 @@ export async function openCamera() {
     closeCamera(video);
     throw error;
   }
-  return video;
 }
 
 export function closeCamera(video) {
-  for (const track of video.srcObject.getTracks()) track.stop();
+  for (const track of video.srcObject?.getTracks() ?? []) track.stop();
+  video.srcObject = null;
 }
+
+// --- Keeping the screen on ---
+
+// A phone would turn its screen off, because nobody touches it during an attempt. Safari allows this only just after
+// a tap, and forgets it when the learner goes to another app, so ask again on every tap that starts something.
+let wakeLock = null;
+
+export async function keepAwake() {
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+  } catch (error) {
+    console.warn('The screen may turn off.', error);
+  }
+}
+
+export function letSleep() {
+  wakeLock?.release();
+  wakeLock = null;
+}
+
+// --- Pictures ---
 
 // Goes through the camera's pictures as they come, each as a canvas with the centre square.
 // Ends with an error when the camera is unplugged or taken away.
@@ -60,10 +80,11 @@ const HAND_LINES = [
   [13, 17], [17, 18], [18, 19], [19, 20], [0, 17], // pinky
 ];
 
-export function showPicture(canvas, picture, tracked) {
-  if (canvas.width !== SIZE) canvas.width = canvas.height = SIZE;
+// Shows the learner that the hands are seen.
+export function drawHandLines(canvas, tracked) {
+  canvas.hidden = !tracked;
+  canvas.width = canvas.height = SIZE; // also clears it
   const context = canvas.getContext('2d');
-  context.drawImage(picture, 0, 0);
   context.strokeStyle = '#ffd02e';
   context.lineWidth = 4;
   context.lineCap = 'round';

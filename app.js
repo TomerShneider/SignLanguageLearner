@@ -2,7 +2,7 @@
 import { advise } from './advice.js';
 import { Album, drawStill } from './album.js';
 import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
-import { CAMERA_ERRORS, closeCamera, judgePicture, openCamera, pictures, showPicture } from './camera.js';
+import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, letSleep, openCamera, pictures } from './camera.js';
 import { Demo } from './character/demo.js';
 import { fetchJson, loadBigFiles } from './download.js';
 import { toFrame } from './points.js';
@@ -13,6 +13,7 @@ import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
 const $ = id => document.getElementById(id);
+const camera = /** @type {HTMLVideoElement} */ ($('camera'));
 const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
 const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
 
@@ -59,7 +60,7 @@ function setStep(newStep) {
   $('second').hidden = !second;
   if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
   if (step === 'ready' || step === 'yes') $('how').textContent = howTo(current); // no longer what there was to fix
-  demo.setDetail(step === 'yes' ? 3 : 2);
+  demo.setDetail(step === 'yes' ? 2.5 : 2);
   demo.busy = step === 'signing';
 }
 
@@ -128,6 +129,7 @@ async function attempt() {
   const run = running = {};
   const stopped = () => running !== run;
   const word = current;
+  keepAwake();
   hideGuesses();
 
   setStep('countdown');
@@ -216,9 +218,10 @@ function explainMiss(decision, word) {
 }
 
 // The three closest words, for developers.
-function showGuesses({ guesses, fps }) {
+function showGuesses({ guesses, fps, correctedTo }) {
   $('guesses').hidden = guesses.length === 0;
   $('speed').textContent = fps ? text('speed', fps) : '';
+  $('correction').textContent = correctedTo ? text('handCheck', nameOf(correctedTo)) : '';
   $('guess-rows').innerHTML = guesses.slice(0, 3).map(({ word, share }) => {
     const percent = `${Math.round(share * 100)}%`;
     const isAsked = mode === 'practice' && word === current;
@@ -302,18 +305,19 @@ async function startCamera() {
     return;
   }
 
-  let video;
   try {
+    keepAwake();
     showWelcome('waitingForCamera', ['oneMoment']);
-    video = await openCamera();
+    await openCamera(camera);
     if (!recognizer) await loadRecognition();
     cameraOn = true;
     refresh();
     $(mode === 'practice' ? 'main' : 'mode').focus({ preventScroll: true }); // the button that had it is gone
-    await watch(video);
+    await watch();
   } catch (error) {
     console.error(error);
-    if (video) closeCamera(video);
+    closeCamera(camera);
+    letSleep();
     const wasOn = cameraOn;
     cameraOn = false;
     stop();
@@ -347,18 +351,30 @@ async function loadRecognition() {
   for (const url of Object.values(files)) URL.revokeObjectURL(url); // frees the memory
 }
 
+// How long to wait before tracking another picture, in milliseconds. Tracking blocks the page for a moment, and everything
+// that moves with it. So it follows the learner only while signing, and looks now and then whether they can be seen well.
+function trackEvery() {
+  if (document.querySelector('dialog[open]')) return Infinity;
+  if (mode === 'free' || step === 'countdown' || step === 'signing') return 0;
+  return step === 'ready' || step === 'miss' ? 1000 : Infinity; // nothing to see during the celebration
+}
+const isFollowing = () => trackEvery() === 0;
+
 // Tracks the learner for as long as the camera is on.
-async function watch(video) {
-  for await (const picture of pictures(video)) {
+async function watch() {
+  let lastTracked = -Infinity;
+  for await (const picture of pictures(camera)) {
+    if (!isFollowing()) $('hand-lines').hidden = true; // the video goes on without them
     const time = performance.now();
+    if (time - lastTracked < trackEvery()) continue;
     const tracked = await tracker.track(picture);
-    showPicture($('camera'), picture, tracked);
+    lastTracked = performance.now();
+    if (isFollowing()) drawHandLines($('hand-lines'), tracked);
     if (!tracked) continue;
 
     const frame = toFrame(tracked);
     showQuality(judgePicture(frame, tracker.brightness));
-    if (mode === 'practice' && !recognizer.recording) continue;
-    if (document.querySelector('dialog[open]')) continue; // the learner is looking at another page
+    if (!isFollowing() || (mode === 'practice' && !recognizer.recording)) continue;
     const decision = await recognizer.push(frame, time);
     if (decision && mode === 'free') sayWord(decision); // the mode may have changed while the model was running
   }
@@ -428,6 +444,11 @@ fitToScreen();
 
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
+document.addEventListener('visibilitychange', () => {
+  if (!cameraOn || document.visibilityState !== 'visible') return;
+  keepAwake();
+  camera.play().catch(console.warn); // the phone may have paused it while another app was open
+});
 $('mode').onclick = () => setMode(mode === 'practice' ? 'free' : 'practice');
 $('open-album').onclick = () => {
   stop();
