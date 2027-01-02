@@ -1,5 +1,5 @@
 // The page: the home screen, the way from it to every activity and back, the album and the settings.
-import { Album, drawStill } from './album.js';
+import { Album, drawResting, drawStill } from './album.js';
 import { CAMERA_ERRORS, keepAwake } from './camera.js';
 import { Demo } from './character/demo.js';
 import { refreshAttempts } from './developer.js';
@@ -7,6 +7,8 @@ import { $, setButton, setSpoken } from './elements.js';
 import { FreeMode } from './freemode.js';
 import { Lesson } from './lesson.js';
 import { Live } from './live.js';
+import { Progress } from './progress.js';
+import { Recall } from './recall.js';
 import { MAX_SIGN } from './recognizer.js';
 import { changeSetting, look, settings } from './settings.js';
 import { nameOf, text, translatePage } from './texts.js';
@@ -20,12 +22,11 @@ const WIDE = matchMedia('(min-width: 900px) and (min-height: 600px)'); // the sa
 
 const live = new Live(camera, $('hand-lines'), problem => setSpoken($('picture-quality'), problem ? text(problem) : ''));
 const demo = new Demo($('demo'));
-const album = new Album($('stickers'), WORDS, practise);
-const lesson = new Lesson({
-  live, demo, album,
-  onWord: refresh,
-  stickerPlace: () => WIDE.matches ? album.stickerOf(lesson.word) : $('open-album'),
-});
+const progress = new Progress();
+const album = new Album($('stickers'), WORDS, practise, word => progress.isGold(word));
+const parts = { live, demo, onChange: refresh };
+const lesson = new Lesson(parts, album, () => WIDE.matches ? album.stickerOf(lesson.word) : $('open-album'));
+const recall = new Recall(parts, { album, progress, onGold: drawAlbum, goHome, greeting: GREETING });
 const freeMode = new FreeMode(live, demo);
 
 // --- From screen to screen ---
@@ -40,9 +41,12 @@ const freeMode = new FreeMode(live, demo);
 // trackEvery    how long to wait before the next picture, in milliseconds
 // isListening   whether the pictures should be recognised now
 // hear          takes what was recognised
-const ACTIVITIES = { practice: lesson, free: freeMode };
+const ACTIVITIES = { practice: lesson, recall, free: freeMode };
 
 let activity = null; // null on the home screen
+
+// A game needs words that were learned. Until then it leads to the lesson.
+const activityCalled = name => (name === 'recall' && !album.count ? lesson : ACTIVITIES[name] ?? null);
 
 // Every activity is a step in the browser's history, so that the phone's way back leads home. The address stays the
 // same: when it changes, a site on the home screen of an iPhone must ask for the camera again (WebKit bug 215884).
@@ -54,7 +58,7 @@ function open(name) {
 function show(name) {
   for (const dialog of /** @type {NodeListOf<HTMLDialogElement>} */ (document.querySelectorAll('dialog[open]'))) dialog.close();
   activity?.leave();
-  activity = live.activity = ACTIVITIES[name] ?? null;
+  activity = live.activity = activityCalled(name);
   activity?.enter();
   if (!activity) live.turnOff();
   else if (live.on) activity.begin();
@@ -104,11 +108,21 @@ function refresh() {
     $(id).textContent = album.count ? text('stickers', album.count) : text('album');
   }
 
-  if (activity) return;
+  if (!activity) refreshHome();
+}
+
+function refreshHome() {
   $('introduction').hidden = album.count > 0;
   const next = lesson.wordToLearn();
   $('next-word').textContent = nameOf(next);
-  if (demo.recordings) drawStill($('next-sign'), next, demo.recordings, look());
+  const isOpen = activityCalled('recall') === recall;
+  $('recall').classList.toggle('locked', !isOpen);
+  $('recall-note').textContent = text(isOpen ? 'recallNote' : 'opensLater');
+  $('recall-due').textContent = isOpen ? text('waiting', recall.due.length) : '';
+  if (demo.recordings) {
+    drawStill($('next-sign'), next, demo.recordings, look());
+    drawResting($('recall-character'), demo.recordings.get(GREETING.id)); // not signing, because that would tell
+  }
 }
 
 // A wide screen has room for the album next to the camera. Otherwise it is a page of its own.
@@ -198,8 +212,13 @@ function applyLanguage() {
   chosen.checked = true;
   $('english-setting').hidden = settings.language === 'en';
   album.refresh();
-  for (const each of Object.values(ACTIVITIES)) each.refresh();
+  activity?.refresh(); // the others do it when they open: they share the same elements
   refresh();
+}
+
+function drawAlbum() {
+  album.refresh();
+  if (demo.recordings) album.draw(demo.recordings, look());
 }
 
 function applySettings() {
@@ -207,9 +226,9 @@ function applySettings() {
   demo.setSlow(settings.slow);
   demo.colourFingertips = settings.fingerColours;
   if (demo.recordings) {
-    album.draw(demo.recordings, look());
+    drawAlbum();
     drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look());
-    for (const each of Object.values(ACTIVITIES)) each.refresh();
+    activity?.refresh();
     refresh();
   }
   refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
@@ -233,7 +252,9 @@ fitToScreen();
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
 document.addEventListener('visibilitychange', () => {
-  if (!live.on || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return;
+  if (!activity) refresh(); // it may be another day, with other words to ask for
+  if (!live.on) return;
   keepAwake();
   camera.play().catch(console.warn); // the phone may have paused it while another app was open
 });
@@ -254,7 +275,7 @@ addEventListener('keydown', event => {
   const usedElsewhere = target.closest('button, a') || document.querySelector('dialog[open]');
   if (event.code !== 'Space' || usedElsewhere || !$('main').checkVisibility()) return;
   event.preventDefault();
-  if (!event.repeat) lesson.press();
+  if (!event.repeat) activity.press();
 });
 
 applyLanguage();
@@ -265,6 +286,6 @@ demo.start().then(applySettings).catch(error => {
 });
 
 // Loading the page again stays where the learner was, but the camera waits for a tap.
-activity = live.activity = ACTIVITIES[history.state?.activity] ?? null;
+activity = live.activity = activityCalled(history.state?.activity);
 activity?.enter();
 refresh();

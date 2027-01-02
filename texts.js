@@ -13,6 +13,10 @@ export const TEXTS = {
     learn: 'ללמוד',
     nextWord: 'המילה הבאה',
     freeMode: 'מצב חופשי',
+    recall: 'מהזיכרון',
+    recallNote: 'בלי לראות את הדמות',
+    waiting: count => count === 0 ? 'הכול טרי, אפשר לתרגל' : count === 1 ? 'מילה אחת מחכה' : `${count} מילים מחכות`,
+    opensLater: 'ייפתח אחרי המדבקה הראשונה',
 
     // Turning the camera on
     welcome: 'אני מראה לך סימן, אתה עושה אותו מול המצלמה, וכל הצלחה הופכת למדבקה.',
@@ -64,6 +68,22 @@ export const TEXTS = {
     closeHand: 'תסגור את היד לאגרוף.',
     foldRing: 'תקפל את הקמיצה והזרת.',
     handStill: 'היד כמעט לא זזה, והסימן הזה צריך תנועה.',
+
+    // From memory
+    howToSign: 'איך מסמנים',
+    withoutCharacter: 'לסמן בלי לראות את הדמות.',
+    hint: 'רמז',
+    againOrHint: 'תנסה שוב, או תבקש רמז.',
+    turnedToGold: 'זכרת לבד. המדבקה הפכה לזהב.',
+    rememberedAgain: 'זכרת לבד, עוד פעם.',
+    backIn: days => days === 1 ? 'נחזור אליה מחר.' : `נחזור אליה בעוד ${days} ימים.`,
+    withHint: 'הצלחת, עם רמז.',
+    backSoon: 'היא תחזור עוד מעט, כדי לנסות בלי.',
+    backNextRound: 'ננסה בלי רמז בסיבוב הבא.',
+    roundFinished: 'סיימת',
+    rememberedAlone: (alone, all) => `${alone} מתוך ${all} בלי רמז.`,
+    anotherRound: 'עוד סיבוב',
+
     demo: 'הדמות מדגימה את הסימן',
     demoFailed: 'ההדגמה לא נטענה. רענן את הדף כדי לנסות שוב.',
     howToSpeak: 'תסמן מילה אחת בכל פעם, עם הפסקה קצרה ביניהן.',
@@ -74,6 +94,7 @@ export const TEXTS = {
     stickers: count => count === 1 ? 'מדבקה אחת' : `${count} מדבקות`,
     collected: (count, all) => `${count} מתוך ${all}`,
     hasSticker: word => `${word}, יש מדבקה`,
+    hasGoldenSticker: word => `${word}, יש מדבקת זהב`,
     chooseFromAlbum: 'לוחצים על מילה כדי לתרגל אותה.',
     close: 'סגירה',
 
@@ -114,6 +135,10 @@ export const TEXTS = {
     learn: 'Learn',
     nextWord: 'Next word',
     freeMode: 'Free mode',
+    recall: 'From memory',
+    recallNote: 'Without the character',
+    waiting: count => count === 0 ? 'All fresh, practise anyway' : count === 1 ? '1 word is waiting' : `${count} are waiting`,
+    opensLater: 'Opens after your first sticker',
 
     welcome: 'I show you a sign, you do it in front of the camera, and every success becomes a sticker.',
     privacy: 'Everything happens on your device. The video is never saved or sent.',
@@ -164,6 +189,21 @@ export const TEXTS = {
     closeHand: 'Close your hand into a fist.',
     foldRing: 'Fold your ring finger and your pinky.',
     handStill: 'Your hand hardly moved, and this sign needs movement.',
+
+    howToSign: 'How do you sign',
+    withoutCharacter: 'Sign without seeing the character.',
+    hint: 'Hint',
+    againOrHint: 'Try again, or ask for a hint.',
+    turnedToGold: 'You remembered. The sticker turned to gold.',
+    rememberedAgain: 'You remembered, once more.',
+    backIn: days => days === 1 ? 'It comes back tomorrow.' : `It comes back in ${days} days.`,
+    withHint: 'You did it, with a hint.',
+    backSoon: 'It comes back soon, to try without one.',
+    backNextRound: 'Next round, try it without one.',
+    roundFinished: 'Finished',
+    rememberedAlone: (alone, all) => `${alone} of ${all} without a hint.`,
+    anotherRound: 'Play again',
+
     demo: 'The character shows the sign',
     demoFailed: 'The demo did not load. Refresh the page to try again.',
     howToSpeak: 'Sign one word at a time, with a short pause in between.',
@@ -173,6 +213,7 @@ export const TEXTS = {
     stickers: count => count === 1 ? '1 sticker' : `${count} stickers`,
     collected: (count, all) => `${count} of ${all}`,
     hasSticker: word => `${word}, collected`,
+    hasGoldenSticker: word => `${word}, collected in gold`,
     chooseFromAlbum: 'Press a word to practise it.',
     close: 'Close',
 

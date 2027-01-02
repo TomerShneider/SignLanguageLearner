@@ -22,6 +22,7 @@ export class Demo {
     this.word = null;
     this.slow = false;
     this.colourFingertips = true;
+    this.golden = false; // its edge
     this.busy = false; // the recognition is working
     this.hidden = false;
     this.startTime = 0;
@@ -78,6 +79,7 @@ export class Demo {
     drawSticker(this.context, this.shown.pose, this.shown.traits, {
       mood: this.word.mood,
       colourFingertips: this.colourFingertips,
+      golden: this.golden,
     });
   }
 }
