@@ -59,3 +59,11 @@ test('a hint alone never gives gold', context => {
   progress.forget(MOM);
   assert.equal(progress.isGold(MOM), false);
 });
+
+test('a word is not lost when the clock was wrong', context => {
+  startClock(context, '2030-01-01T12:00:00');
+  const progress = new Progress();
+  progress.remember(MOM);
+  context.mock.timers.setTime(new Date('2027-01-02T12:00:00').getTime());
+  assert.equal(progress.isDue(MOM), true);
+});

@@ -6,7 +6,9 @@ import { $, announce, setButton } from './elements.js';
 import { settings } from './settings.js';
 import { howTo, nameOf, text } from './texts.js';
 
-const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
+// In milliseconds.
+const CELEBRATION = 2600; // when the page goes on by itself
+const TAP = 350; // the second tap of two quick ones must not press what has just appeared under the finger
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -58,13 +60,20 @@ export class Signing {
     const { main, second, look = step } = this.steps[step];
     document.body.dataset.step = look;
     const hadFocus = [$('main'), $('second')].includes(/** @type {HTMLElement} */ (document.activeElement));
-    setButton($('main'), main);
-    setButton($('second'), second);
+    setButton($('main'), this.unhurried(main));
+    setButton($('second'), second && this.unhurried(second));
     $('second').hidden = !second;
     if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
     if (step === 'ready' || step === 'yes') $('how').textContent = this.instructions; // no longer what there was to fix
     this.demo.setDetail(look === 'yes' ? 2.5 : 2);
     this.demo.busy = step === 'signing';
+  }
+
+  // The same button, that does nothing in its first moment. Stopping is always possible.
+  unhurried(/** @type {any[]} */ [label, action]) {
+    if (!action || label === 'stop') return [label, action];
+    const since = performance.now();
+    return [label, () => { if (performance.now() - since > TAP) action(); }];
   }
 
   trackEvery() {
@@ -162,9 +171,9 @@ export class Signing {
     announce(`${seen} ${fix}`);
   }
 
-  // What to do about a mistake when there is no advice for it.
-  get fallback() {
-    return howTo(this.word);
+  // What to do about a mistake. `advice` is a key of texts.js, or null when there is nothing to point at.
+  adviseOn(advice) {
+    return advice ? text(advice) : howTo(this.word);
   }
 
   // What went wrong, and what to do about it.
@@ -174,7 +183,6 @@ export class Signing {
     if (decision.fps < 6) return { seen: text('tooSlow'), fix: text('tooSlowFix') };
     if (decision.twoHands && !word.twoHands) return { seen: text('twoHands'), fix: text('twoHandsFix') };
     const seen = decision.word ? text('lookedLike', nameOf(decision.word)) : text('almost');
-    const advice = advise(decision.frames, word);
-    return { seen, fix: advice ? text(advice) : this.fallback };
+    return { seen, fix: this.adviseOn(advise(decision.frames, word)) };
   }
 }

@@ -45,6 +45,9 @@ const ACTIVITIES = { practice: lesson, recall, free: freeMode };
 
 let activity = null; // null on the home screen
 
+// A game needs words that were learned. Until then it leads to the lesson.
+const activityCalled = name => (name === 'recall' && !album.count ? lesson : ACTIVITIES[name] ?? null);
+
 // Every activity is a step in the browser's history, so that the phone's way back leads home. The address stays the
 // same: when it changes, a site on the home screen of an iPhone must ask for the camera again (WebKit bug 215884).
 function open(name) {
@@ -55,7 +58,7 @@ function open(name) {
 function show(name) {
   for (const dialog of /** @type {NodeListOf<HTMLDialogElement>} */ (document.querySelectorAll('dialog[open]'))) dialog.close();
   activity?.leave();
-  activity = live.activity = ACTIVITIES[name] ?? null;
+  activity = live.activity = activityCalled(name);
   activity?.enter();
   if (!activity) live.turnOff();
   else if (live.on) activity.begin();
@@ -112,8 +115,7 @@ function refreshHome() {
   $('introduction').hidden = album.count > 0;
   const next = lesson.wordToLearn();
   $('next-word').textContent = nameOf(next);
-  const isOpen = album.count > 0; // a game needs words that were learned. Until then its card leads to the lesson.
-  $('recall').dataset.activity = isOpen ? 'recall' : 'practice';
+  const isOpen = activityCalled('recall') === recall;
   $('recall').classList.toggle('locked', !isOpen);
   $('recall-note').textContent = text(isOpen ? 'recallNote' : 'opensLater');
   $('recall-due').textContent = isOpen ? text('waiting', recall.due.length) : '';
@@ -250,7 +252,9 @@ fitToScreen();
 document.documentElement.style.setProperty('--max-sign', `${MAX_SIGN}ms`); // for the bar that shows the time left
 
 document.addEventListener('visibilitychange', () => {
-  if (!live.on || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return;
+  if (!activity) refresh(); // it may be another day, with other words to ask for
+  if (!live.on) return;
   keepAwake();
   camera.play().catch(console.warn); // the phone may have paused it while another app was open
 });
@@ -282,6 +286,6 @@ demo.start().then(applySettings).catch(error => {
 });
 
 // Loading the page again stays where the learner was, but the camera waits for a tap.
-activity = live.activity = ACTIVITIES[history.state?.activity] ?? null;
+activity = live.activity = activityCalled(history.state?.activity);
 activity?.enter();
 refresh();

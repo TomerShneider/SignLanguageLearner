@@ -1,11 +1,13 @@
 // The game "from memory": the learner sees only a word, and signs it without the character.
 // Without a hint its sticker turns to gold, and the word comes back after some days: see progress.js.
+import { hideGuesses } from './developer.js';
 import { $, announce } from './elements.js';
 import { Signing } from './signing.js';
 import { howTo, text } from './texts.js';
 import { WORDS } from './words.js';
 
 const ROUND = 8; // words
+const TELLING = ['openFingers', 'closeHand', 'foldRing']; // advice that gives the sign away: what the hand looks like
 
 function shuffled(list) {
   return list.map(item => ({ item, place: Math.random() })).sort((a, b) => a.place - b.place).map(({ item }) => item);
@@ -48,6 +50,14 @@ export class Recall extends Signing {
     this.ask();
   }
 
+  // A word that was signed is not asked for again when the learner only looks at the settings.
+  leave() {
+    const wasSigned = this.step === 'yes';
+    if (this.step === 'finished') return;
+    super.leave();
+    if (wasSigned) this.goOn();
+  }
+
   ask() {
     this.hinted = false;
     this.chooseWord(this.round[this.at]);
@@ -70,8 +80,9 @@ export class Recall extends Signing {
     return this.hinted ? howTo(this.word) : text('withoutCharacter');
   }
 
-  get fallback() {
-    return this.hinted ? howTo(this.word) : text('againOrHint');
+  adviseOn(advice) {
+    if (!this.hinted && (!advice || TELLING.includes(advice))) return text('againOrHint');
+    return super.adviseOn(advice);
   }
 
   refresh() {
@@ -103,18 +114,22 @@ export class Recall extends Signing {
   }
 
   advance() {
-    this.at++;
-    if (this.at < this.round.length) this.ask();
-    else this.finish();
+    this.goOn();
+    if (this.step === 'finished') announce(`${$('success-name').textContent} ${$('praise').textContent}`);
+  }
+
+  goOn() {
+    if (this.at < this.round.length - 1) {
+      this.at++;
+      this.ask();
+    } else this.finish();
   }
 
   finish() {
+    hideGuesses();
     this.hinted = false;
-    this.at = this.round.length - 1;
-    const praise = text('rememberedAlone', this.alone.size, new Set(this.round).size);
-    this.showSuccess(text('roundFinished'), '', praise);
+    this.showSuccess(text('roundFinished'), '', text('rememberedAlone', this.alone.size, new Set(this.round).size));
     this.setStep('finished');
-    announce(`${text('roundFinished')}! ${praise}`);
     this.onChange();
   }
 }

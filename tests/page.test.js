@@ -38,6 +38,11 @@ after(async () => {
 function pageTest(name, { prepare, realModels = false }, check) {
   test(name, { timeout: 120_000 }, async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    const click = page.click.bind(page);
+    page.click = async (selector, options) => { // like a person, who first sees that the two buttons have changed
+      if (/^#(main|second)/.test(selector)) await page.waitForTimeout(400);
+      return click(selector, options);
+    };
     const unhandled = [];
     const outside = [];
     page.on('pageerror', error => unhandled.push(error.message));
@@ -405,6 +410,7 @@ pageTest('space starts and stops an attempt, except on a button', {}, async page
   await page.keyboard.press('Space');
   await see(page, '#main', 'אני מוכן');
 
+  await page.waitForTimeout(400);
   await page.focus('#main'); // from the keyboard, the same key starts and stops
   await page.keyboard.press('Space');
   await see(page, '#second', 'לעצור');
@@ -756,6 +762,80 @@ pageTest('a round asks for every word once, and for no more than eight', {
   await see(page, '#praise', '8 מתוך 8');
   await page.click('#main:has-text("עוד סיבוב")');
   await see(page, '#round', '1 מתוך 2');
+});
+
+const tapTwice = (page, selector) => page.evaluate(async button => {
+  document.querySelector(button).click();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  document.querySelector(button).click();
+}, selector);
+
+pageTest('a double tap does not press what appears under the finger', { prepare: learned(['mom']) }, async page => {
+  await openRecall(page);
+  await page.click('#main');
+  await tapTwice(page, '#second'); // Stop, and then Hint is there
+  await see(page, '#main', 'אני מוכן');
+  assert.equal(await page.getAttribute('body', 'data-hinted'), null);
+  await attempt(page, 'mom');
+  await see(page, '#success', 'אמא!');
+  await page.waitForTimeout(400);
+  await tapTwice(page, '#main'); // Next, and then Another round is there
+  await see(page, '#success', 'סיימת!');
+  await see(page, '#main', 'עוד סיבוב');
+});
+
+pageTest('looking at the settings after a success goes on with the round', { prepare: learned(['mom', 'dad']) }, async page => {
+  await page.setViewportSize({ width: 1280, height: 800 }); // where the settings can be reached at every moment
+  await openRecall(page);
+  for (const next of ['2 מתוך 2', null]) {
+    await attempt(page, (await page.textContent('#word-en')).toLowerCase());
+    await see(page, '#praise', 'לזהב');
+    await page.click('#open-settings');
+    await page.click('#close-settings');
+    if (next) await see(page, '#round', next);
+  }
+  await see(page, '#success', 'סיימת!');
+  await page.click('#open-settings');
+  await page.click('#close-settings');
+  await see(page, '#praise', '2 מתוך 2');
+});
+
+pageTest('the home screen notices that a day has passed', { prepare: learned(['mom']) }, async page => {
+  await openRecall(page);
+  await attempt(page, 'mom');
+  await see(page, '#later', 'מחר');
+  await page.goBack();
+  await see(page, '#recall', 'הכול טרי');
+  await page.evaluate(() => {
+    const now = Date.now();
+    const Original = Date;
+    globalThis.Date = /** @type {any} */ (class extends Original {
+      constructor() { super(now + 86_400_000); }
+    });
+    document.dispatchEvent(new Event('visibilitychange')); // back from another app
+  });
+  await see(page, '#recall', 'מילה אחת מחכה');
+});
+
+pageTest('advice from memory does not tell what the hand looks like, until there is a hint', {
+  prepare: async page => {
+    await learned(['yes'])(page);
+    await page.route('**/advice.js', route => route.fulfill({
+      contentType: 'text/javascript', body: 'export const advise = () => globalThis.advice;',
+    }));
+  },
+}, async page => {
+  await openRecall(page);
+  await page.evaluate(() => { globalThis.advice = 'closeHand'; });
+  await attempt(page, 'no');
+  await see(page, '#how', 'תבקש רמז');
+  await page.evaluate(() => { globalThis.advice = 'handLow'; });
+  await attempt(page, 'no');
+  await see(page, '#how', 'תרים אותה');
+  await page.click('#second:has-text("רמז")');
+  await page.evaluate(() => { globalThis.advice = 'closeHand'; });
+  await attempt(page, 'no');
+  await see(page, '#how', 'לאגרוף');
 });
 
 pageTest('settings changed in the middle of a game stay in the game', { prepare: learned(['mom']) }, async page => {

@@ -19,8 +19,10 @@ export class Progress {
   }
 
   // Is it time to ask for it? A word that was never asked for is always due.
+  // So is one with a day too far away: the clock was wrong when it was set.
   isDue(word) {
-    return (this.words[word.id]?.due ?? 0) <= today();
+    const due = this.words[word.id]?.due ?? 0;
+    return due <= today() || due > today() + DAYS.at(-1);
   }
 
   // Signed without a hint. Returns in how many days it comes back, or null when it was asked for before its time:
