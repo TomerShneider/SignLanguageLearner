@@ -67,6 +67,15 @@ async function startCamera(page) {
   await page.locator('#camera').waitFor();
 }
 
+const learned = ids => page => page.addInitScript(words => {
+  localStorage.setItem('signs-done', localStorage.getItem('signs-done') ?? JSON.stringify(words));
+}, ids);
+
+async function openRecall(page) {
+  await page.click('#recall');
+  await page.locator('#camera').waitFor();
+}
+
 async function openFreeMode(page) {
   if (await page.isVisible('#go-home')) await page.click('#go-home');
   await page.click('#free');
@@ -649,6 +658,135 @@ pageTest('after a failure the home screen still works, and the button to repair 
   await page.click('#free');
   await see(page, '#start', 'טעינה מחדש');
 });
+
+// --- From memory ---
+
+const characterIsSeen = page => page.evaluate(() => getComputedStyle(document.getElementById('demo')).visibility === 'visible');
+
+pageTest('from memory opens after the first sticker, and until then leads to the lesson', {}, async page => {
+  await see(page, '#recall', 'ייפתח אחרי המדבקה הראשונה');
+  await page.click('#recall');
+  await page.locator('#camera').waitFor();
+  await see(page, '#word-name', 'שלום');
+  assert.equal(await characterIsSeen(page), true);
+  await attempt(page, 'hello');
+  await see(page, '#success', 'שלום!');
+  await page.goBack();
+  await see(page, '#recall', 'מילה אחת מחכה');
+});
+
+pageTest('a word signed from memory turns to gold, and comes back tomorrow', { prepare: learned(['mom']) }, async page => {
+  const sticker = () => page.evaluate(() => {
+    const canvas = /** @type {HTMLCanvasElement} */ (document.querySelectorAll('#stickers canvas')[5]);
+    return canvas.toDataURL();
+  });
+  const white = await sticker();
+  await openRecall(page);
+  await see(page, '#question', 'איך מסמנים');
+  await see(page, '#word-name', 'אמא');
+  await see(page, '#how', 'בלי לראות את הדמות');
+  await page.waitForTimeout(1000); // the character must be gone by now
+  assert.equal(await characterIsSeen(page), false);
+  assert.equal(await page.isVisible('#real-video'), false);
+  assert.equal(await page.isVisible('#open-album'), false);
+
+  await attempt(page, null);
+  await see(page, '#how', 'רמז'); // the advice does not tell how
+  assert.equal(await characterIsSeen(page), false);
+  await attempt(page, 'mom');
+  await see(page, '#praise', 'הפכה לזהב');
+  await see(page, '#later', 'מחר');
+  assert.equal(await characterIsSeen(page), true);
+  await page.click('#main');
+  await see(page, '#success', 'סיימת!');
+  await see(page, '#praise', '1 מתוך 1');
+  await page.click('#second:has-text("בית")');
+  await see(page, '#recall', 'הכול טרי');
+  assert.notEqual(await sticker(), white);
+  assert.equal(await page.getAttribute('#stickers button:nth-child(6)', 'aria-label'), 'אמא, יש מדבקת זהב');
+
+  await page.reload();
+  await see(page, '#recall', 'הכול טרי'); // remembered
+  await openRecall(page); // and can be practised anyway, which does not change the date
+  await attempt(page, 'mom');
+  await see(page, '#praise', 'עוד פעם');
+  assert.equal(await page.isVisible('#later'), false);
+});
+
+pageTest('with a hint there is no gold, and the word comes back once in the same round', {
+  prepare: learned(['mom']),
+}, async page => {
+  await openRecall(page);
+  await page.click('#second:has-text("רמז")');
+  await see(page, '#how', 'האגודל נוגע בסנטר');
+  await see(page, '#real-video', 'סרטון');
+  assert.equal(await characterIsSeen(page), true);
+  assert.equal(await page.isVisible('#second'), false);
+  await attempt(page, 'mom');
+  await see(page, '#praise', 'עם רמז');
+  await see(page, '#later', 'תחזור עוד מעט');
+  await page.click('#main');
+  await see(page, '#round', '2 מתוך 2');
+  await page.waitForTimeout(1000);
+  assert.equal(await characterIsSeen(page), false);
+  await page.click('#second:has-text("רמז")');
+  await attempt(page, 'mom');
+  await see(page, '#later', 'בסיבוב הבא');
+  await page.click('#main');
+  await see(page, '#praise', '0 מתוך 1');
+  await page.click('#second:has-text("בית")');
+  await see(page, '#recall', 'מילה אחת מחכה');
+  assert.equal(await page.getAttribute('#stickers button:nth-child(6)', 'aria-label'), 'אמא, יש מדבקה');
+});
+
+pageTest('a round asks for every word once, and for no more than eight', {
+  prepare: learned('hello thankyou please yes no mom dad bye drink water'.split(' ')),
+}, async page => {
+  await openRecall(page);
+  await see(page, '#round', '1 מתוך 8');
+  const asked = [];
+  for (let i = 0; i < 8; i++) {
+    const id = await page.textContent('#word-en');
+    asked.push(id);
+    await attempt(page, id.toLowerCase().replace(' ', ''));
+    await see(page, '#success', '!');
+    await page.click('#main');
+  }
+  assert.equal(new Set(asked).size, 8);
+  await see(page, '#praise', '8 מתוך 8');
+  await page.click('#main:has-text("עוד סיבוב")');
+  await see(page, '#round', '1 מתוך 2');
+});
+
+pageTest('settings changed in the middle of a game stay in the game', { prepare: learned(['mom']) }, async page => {
+  await openRecall(page);
+  await setSetting(page, 'fingerColours');
+  await page.click('#open-settings');
+  await page.click('#language label:has-text("English")');
+  await page.click('#close-settings');
+  await see(page, '#word-name', 'Mom');
+  await see(page, '#second', 'Hint');
+  await attempt(page, 'mom', {}, '#main', 'Now sign it');
+  await see(page, '#praise', 'turned to gold');
+});
+
+pageTest('on a wide screen the album does not give the answer away', { prepare: learned(['mom']) }, async page => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openRecall(page);
+  assert.equal(await page.isVisible('#stickers'), false);
+  await page.click('#go-home');
+  await startCamera(page);
+  assert.equal(await page.isVisible('#stickers'), true);
+});
+
+for (const [name, kept] of [['damaged', '{"mom":'], ['strange', '{"mom":{"times":"x"},"dad":null}'], ['empty', 'null']]) {
+  pageTest(`${name} progress asks for every word again`, {
+    prepare: async page => {
+      await learned(['mom', 'dad'])(page);
+      await page.addInitScript(value => localStorage.setItem('remembered', value), kept);
+    },
+  }, page => see(page, '#recall', '2 מילים מחכות'));
+}
 
 // --- When something goes wrong ---
 

@@ -12,11 +12,11 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // An activity that extends this has:
 // steps    for every step of an attempt, what the two buttons at the bottom say and do. style.css moves the rest.
-//          "ready", "countdown", "signing", "yes" and "miss" must be there.
+//          "ready", "countdown", "signing", "yes" and "miss" must be there. Another step may look like one of them.
 // succeed  is called when the word was signed right
 // advance  goes on after a success
 export class Signing {
-  /** @type {Record<string, { main: any[], second?: any[] }>} */
+  /** @type {Record<string, { main: any[], second?: any[], look?: string }>} */
   steps = {
     countdown: { main: ['getReady'], second: ['stop', () => this.stop()] },
     signing: { main: ['signNow'], second: ['stop', () => this.stop()] },
@@ -55,15 +55,15 @@ export class Signing {
   setStep(step) {
     clearTimeout(this.goingOn);
     this.step = step;
-    document.body.dataset.step = step;
-    const { main, second } = this.steps[step];
+    const { main, second, look = step } = this.steps[step];
+    document.body.dataset.step = look;
     const hadFocus = [$('main'), $('second')].includes(/** @type {HTMLElement} */ (document.activeElement));
     setButton($('main'), main);
     setButton($('second'), second);
     $('second').hidden = !second;
     if (hadFocus) $(second && !main[1] ? 'second' : 'main').focus({ preventScroll: true }); // so Space starts, and then stops
     if (step === 'ready' || step === 'yes') $('how').textContent = this.instructions; // no longer what there was to fix
-    this.demo.setDetail(step === 'yes' ? 2.5 : 2);
+    this.demo.setDetail(look === 'yes' ? 2.5 : 2);
     this.demo.busy = step === 'signing';
   }
 
@@ -89,14 +89,10 @@ export class Signing {
   refresh() {
     if (this.step === 'ready') this.setStep('ready'); // the other steps only last a moment
     const name = nameOf(this.word);
-    for (const place of ['word', 'success']) {
-      $(`${place}-name`).textContent = name;
-      $(`${place}-en`).textContent = this.word.en;
-    }
-    $('success-name').append('!');
+    $('word-name').textContent = name;
+    $('word-en').textContent = this.word.en;
     const parts = name.split(' ').map(part => part.length);
     document.body.style.setProperty('--letters', String(Math.max(...parts)));
-    document.body.style.setProperty('--all-letters', String(name.length));
     $('real-video').setAttribute('href', `https://www.signasl.org/sign/${this.word.dictionary ?? this.word.id}`);
   }
 
@@ -145,11 +141,18 @@ export class Signing {
 
   // Shows that the word was right, and what there is to say about it.
   celebrate(praise, later = '') {
-    $('praise').textContent = praise;
-    $('later').textContent = later;
+    this.showSuccess(nameOf(this.word), this.word.en, praise, later);
     this.setStep('yes');
     if (settings.autoNext) this.goingOn = setTimeout(() => this.advance(), CELEBRATION);
     announce(`${nameOf(this.word)}! ${praise} ${later}`.trim());
+  }
+
+  showSuccess(name, english, praise, later = '') {
+    $('success-name').textContent = `${name}!`;
+    $('success-en').textContent = english;
+    $('praise').textContent = praise;
+    $('later').textContent = later;
+    document.body.style.setProperty('--all-letters', String(name.length));
   }
 
   miss({ seen, fix }) {

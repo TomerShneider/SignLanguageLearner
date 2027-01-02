@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icon.png"> <!-- for the home screen of a phone -->
   <link rel="stylesheet" href="style.css">
 </head>
-<!-- The texts are in texts.js. data-view: home, welcome (turning the camera on), practice or free. data-step: where the attempt is, see signing.js. style.css shows what each needs. -->
+<!-- The texts are in texts.js. data-view: home, welcome (turning the camera on), practice, recall or free. data-step: where the attempt is, see signing.js. style.css shows what each needs. -->
 <body data-view="home" data-step="ready">
   <main>
     <section id="home">
@@ -24,6 +24,12 @@
         <span data-text="nextWord"></span>
         <b id="next-word"></b>
         <canvas id="next-sign" width="580" height="640"></canvas>
+      </button>
+      <button id="recall" data-activity="recall">
+        <span class="name" data-text="recall"></span>
+        <span id="recall-note"></span>
+        <b id="recall-due"></b>
+        <canvas id="recall-character" width="435" height="480"></canvas>
       </button>
       <p id="introduction" data-text="welcome"></p>
       <div class="more">
@@ -53,6 +59,7 @@
         <button class="pill" id="go-home" data-text="home"></button>
         <button class="pill icon" id="open-settings" data-label="settings"><svg aria-hidden="true" viewBox="0 0 22 22"><use href="#sliders"></use></svg></button>
         <button class="pill" id="open-album"></button>
+        <span class="pill" id="round"></span>
       </div>
       <p id="picture-quality" role="status"></p>
       <a class="pill" id="real-video" target="_blank" rel="noopener">
@@ -67,6 +74,7 @@
     </div>
 
     <section id="lesson">
+      <p id="question" data-text="howToSign"></p>
       <h2 id="word-name"></h2>
       <p class="english" id="word-en" lang="en"></p>
       <p id="missed"></p>
