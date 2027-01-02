@@ -1,18 +1,18 @@
 // The page: the words, practice mode and free mode.
 import { advise } from './advice.js';
 import { Album, drawStill } from './album.js';
-import { clearAttempts, countAttempts, downloadAttempts, saveAttempt } from './attempts.js';
 import { CAMERA_ERRORS, closeCamera, drawHandLines, judgePicture, keepAwake, letSleep, openCamera, pictures } from './camera.js';
 import { Demo } from './character/demo.js';
+import { hideGuesses, keepAttempt, refreshAttempts, showGuesses } from './developer.js';
 import { fetchJson, loadBigFiles } from './download.js';
+import { $, announce, setButton, setSpoken } from './elements.js';
 import { toFrame } from './points.js';
 import { MAX_SIGN, Recognizer } from './recognizer.js';
-import { changeSetting, settings } from './settings.js';
+import { changeSetting, look, settings } from './settings.js';
 import { howTo, nameOf, text, translatePage } from './texts.js';
 import { Tracker } from './tracker.js';
 import { WORDS } from './words.js';
 
-const $ = id => document.getElementById(id);
 const camera = /** @type {HTMLVideoElement} */ ($('camera'));
 const page = id => /** @type {HTMLDialogElement} */ ($(id)); // a page that opens over the lesson
 const CELEBRATION = 2600; // milliseconds, when the page goes on by itself
@@ -62,22 +62,6 @@ function setStep(newStep) {
   if (step === 'ready' || step === 'yes') $('how').textContent = howTo(current); // no longer what there was to fix
   demo.setDetail(step === 'yes' ? 2.5 : 2);
   demo.busy = step === 'signing';
-}
-
-// The text is a key of texts.js, or a list with its values.
-// A button without an action only tells what is happening. It keeps the focus, so it is not really disabled.
-function setButton(button, /** @type {any[]} */ [key, action] = ['stop']) {
-  button.textContent = text(...[key].flat());
-  button.onclick = action ?? null;
-  button.setAttribute('aria-disabled', String(!action));
-}
-
-// For screen readers, because what changed may be far from the focus.
-const announce = message => { $('announcement').textContent = message; };
-
-// They read out every change of a text like this, so change it only when there is something new.
-function setSpoken(element, message) {
-  if (element.textContent !== message) element.textContent = message;
 }
 
 // Brings the page in line with the state above.
@@ -147,8 +131,8 @@ async function attempt() {
   if (stopped()) return;
   running = null;
   if (settings.developer) {
-    showGuesses(decision);
-    keepAttempt(word, decision);
+    showGuesses(decision, word);
+    keepAttempt(word, decision, tracker.brightness);
   }
   if (decision.word === word) succeed(word);
   else miss(explainMiss(decision, word));
@@ -217,24 +201,6 @@ function explainMiss(decision, word) {
   return { seen, fix: advice ? text(advice) : howTo(word) };
 }
 
-// The three closest words, for developers.
-function showGuesses({ guesses, fps, correctedTo }) {
-  $('guesses').hidden = guesses.length === 0;
-  $('speed').textContent = fps ? text('speed', fps) : '';
-  $('correction').textContent = correctedTo ? text('handCheck', nameOf(correctedTo)) : '';
-  $('guess-rows').innerHTML = guesses.slice(0, 3).map(({ word, share }) => {
-    const percent = `${Math.round(share * 100)}%`;
-    const isAsked = mode === 'practice' && word === current;
-    return `<div class="${isAsked ? 'asked' : ''}">
-      <span>${nameOf(word)}</span><i style="width:${percent}"></i><span dir="ltr">${percent}</span>
-    </div>`;
-  }).join('');
-}
-
-function hideGuesses() {
-  $('guesses').hidden = true;
-}
-
 // --- Free mode ---
 
 function showSaid() {
@@ -263,29 +229,6 @@ function setMode(newMode) {
   stop();
   recognizer?.reset();
   refresh();
-}
-
-// --- Saved attempts ---
-
-// They only help to tune the recognition, so failing to keep them must not disturb the lesson.
-async function keepAttempt(word, decision) {
-  try {
-    await saveAttempt(word, decision, tracker.brightness);
-    await refreshAttempts();
-  } catch (error) {
-    console.warn('The attempt was not saved.', error);
-  }
-}
-
-async function refreshAttempts() {
-  const count = await countAttempts();
-  $('attempts').hidden = count === 0; // also after developer mode was turned off, so that they can be deleted
-  $('attempts-count').textContent = text('attempts', count);
-}
-
-function reportAttempts(error) {
-  console.error(error);
-  $('attempts-count').textContent = text('attemptsFailed');
 }
 
 // --- Turning the camera on ---
@@ -412,8 +355,6 @@ function applyLanguage() {
   chooseWord(current); // shows it, with everything around it
 }
 
-const look = () => ({ colourFingertips: settings.fingerColours });
-
 function applySettings() {
   document.body.classList.toggle('no-english', !settings.english || settings.language === 'en');
   demo.setSlow(settings.slow);
@@ -464,11 +405,6 @@ $('clear-said').onclick = () => {
   said = [];
   refresh();
 };
-$('export-attempts').onclick = () => downloadAttempts().catch(reportAttempts);
-$('clear-attempts').onclick = () => {
-  if (confirm(text('confirmDelete'))) clearAttempts().then(refreshAttempts).catch(reportAttempts);
-};
-
 // Space starts and stops an attempt, unless a button or link has the focus and uses it itself.
 addEventListener('keydown', event => {
   const target = /** @type {Element} */ (event.target);

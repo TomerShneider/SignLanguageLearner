@@ -10,6 +10,9 @@ const DEFAULTS = {
 
 export const settings = { ...DEFAULTS, ...load() };
 
+// How the character is drawn, for drawStill().
+export const look = () => ({ colourFingertips: settings.fingerColours });
+
 export function changeSetting(name, value) {
   settings[name] = value;
   try {
