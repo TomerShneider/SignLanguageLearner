@@ -87,7 +87,12 @@ export class Lesson {
     this.onWord();
   }
 
+  get demonstrated() {
+    return this.word;
+  }
+
   refresh() {
+    if (this.step === 'ready') this.setStep('ready'); // the other steps only last a moment
     const name = nameOf(this.word);
     for (const place of ['word', 'success']) {
       $(`${place}-name`).textContent = name;

@@ -71,8 +71,8 @@ npm run check          # סגנון וטיפוסים: ESLint ו-TypeScript
 ## הוספת פעילות
 
 1. לכתוב מחלקה כמו `freemode.js`. מה צריך להיות בה כתוב ב-`app.js`, מעל `ACTIVITIES`.
-2. להוסיף אותה ל-`ACTIVITIES`, וכפתור שלה למסך הבית ב-`index.html`.
-3. ב-`style.css`, לקבוע מה רואים כש-`data-view` הוא ה-`view` שלה.
+2. להוסיף אותה ל-`ACTIVITIES`, וכפתור עם `data-activity` למסך הבית ב-`index.html`.
+3. ב-`style.css`, לקבוע מה רואים כש-`data-view` הוא ה-`view` שלה. מצלמה וכפתורים מופיעים מעצמם בכל פעילות.
 
 ## דיוק
 

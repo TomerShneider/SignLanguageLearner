@@ -584,6 +584,45 @@ pageTest('coming back while the files load goes on with the loading', {
   await see(page, '#main', 'אני מוכן');
 });
 
+pageTest('going from free mode to practice keeps the camera, drops the last word, and home is one step back', {
+  prepare: watchStreams,
+}, async page => {
+  await openFreeMode(page);
+  await page.evaluate(() => {
+    globalThis.pushTakes = 2500; // longer than opening the album
+    globalThis.sayNext('mom');
+  });
+  await page.waitForTimeout(200);
+  await choose(page, 'אבא');
+  await page.waitForTimeout(2800);
+  await see(page, '#word-name', 'אבא');
+  assert.equal(await page.textContent('#announcement'), '');
+  assert.equal(await page.evaluate(() => globalThis.streams.length), 1);
+  await page.click('#go-home');
+  await see(page, '#next-word', 'אבא');
+});
+
+pageTest('leaving in the middle of an attempt ends it', {}, async page => {
+  await startCamera(page);
+  await page.click('#main');
+  await see(page, '#main', 'עכשיו, תסמן');
+  await page.goBack();
+  await see(page, '#learn', 'ללמוד');
+  assert.equal(await page.getAttribute('body', 'data-step'), 'ready');
+  await page.evaluate(() => globalThis.finishAttempt('hello', {})); // too late
+  await page.waitForTimeout(200);
+  await see(page, '#home-album', 'האלבום שלי');
+});
+
+pageTest('settings open from the home screen, and change it', {}, async page => {
+  await page.click('#home-settings');
+  await page.click('#language label:has-text("English")');
+  await page.click('#close-settings');
+  await see(page, '#next-word', 'Hello');
+  await page.click('#free');
+  await see(page, '#how-to-speak', 'Sign one word');
+});
+
 pageTest('a word can be chosen in the album from the home screen', {}, async page => {
   await page.click('#home-album');
   await page.click('#stickers button:has-text("אבא")');
@@ -675,6 +714,17 @@ pageTest('a crash in the middle of practice stops it, and the camera can be rest
   await reload(page);
   await startCamera(page);
   await see(page, '#main', 'אני מוכן');
+});
+
+pageTest('after a crash the page must be loaded again, also by way of the home screen', {}, async page => {
+  await startCamera(page);
+  await page.click('#main');
+  await page.evaluate(() => { globalThis.trackerCrashes = true; });
+  await see(page, '#status', 'הזיהוי נעצר');
+  await page.click('#cancel');
+  await page.click('#learn');
+  await see(page, '#status', 'הזיהוי נעצר');
+  await reload(page);
 });
 
 pageTest('unplugging the camera is noticed', {

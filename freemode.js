@@ -7,6 +7,7 @@ import { nameOf } from './texts.js';
 
 export class FreeMode {
   view = 'free'; // see data-view in index.html
+  demonstrated = null; // the learner signs without an example
 
   constructor(live, demo) {
     this.live = live;

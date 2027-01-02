@@ -34,7 +34,8 @@ const freeMode = new FreeMode(live, demo);
 // view          what style.css shows for it, once the camera is on
 // enter, leave  when its screen opens and closes
 // begin         when the camera is on
-// refresh       shows its texts again, maybe in another language
+// refresh       shows its texts and drawings again, after a change in the settings
+// demonstrated  the word that the character shows, or null to do without the character
 // and for the recognition (see live.js):
 // trackEvery    how long to wait before the next picture, in milliseconds
 // isListening   whether the pictures should be recognised now
@@ -85,16 +86,17 @@ addEventListener('popstate', event => {
   isGoingBack = false;
   show(event.state?.activity);
 });
-$('learn').onclick = () => open('practice');
-$('free').onclick = () => open('free');
+for (const button of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-activity]'))) {
+  button.onclick = () => open(button.dataset.activity);
+}
 $('go-home').onclick = $('cancel').onclick = goHome;
 
 // Brings the page in line with where the learner is.
 function refresh() {
   document.body.dataset.view = !activity ? 'home' : live.on ? activity.view : 'welcome';
-  demo.hidden = !activity || (live.on && activity !== lesson);
-  const shown = live.on ? lesson.word : GREETING;
-  if (demo.word !== shown) demo.show(shown);
+  const shown = live.on ? activity?.demonstrated : GREETING;
+  demo.hidden = !activity || !shown;
+  if (!demo.hidden && demo.word !== shown) demo.show(shown);
   refreshWelcome();
   placeStickers();
   $('album-count').textContent = text('collected', album.count, WORDS.length);
@@ -196,8 +198,8 @@ function applyLanguage() {
   chosen.checked = true;
   $('english-setting').hidden = settings.language === 'en';
   album.refresh();
-  freeMode.refresh();
-  lesson.chooseWord(lesson.word); // shows it, with everything around it
+  for (const each of Object.values(ACTIVITIES)) each.refresh();
+  refresh();
 }
 
 function applySettings() {
@@ -207,7 +209,7 @@ function applySettings() {
   if (demo.recordings) {
     album.draw(demo.recordings, look());
     drawStill($('finger-preview'), WORDS.find(word => word.id === 'no'), demo.recordings, look());
-    freeMode.refresh();
+    for (const each of Object.values(ACTIVITIES)) each.refresh();
     refresh();
   }
   refreshAttempts().catch(error => console.warn('Attempts cannot be kept here.', error));
